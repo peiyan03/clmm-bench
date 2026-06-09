@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "clmm-bench"
+version = "0.1.0"
+description = "A reproducible benchmarking framework for Uniswap v3 LP strategies."
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+    { name = "Peiyan Zou" },
+]
+dependencies = []
+
+[project.optional-dependencies]
+data = [
+    "pandas>=2.0",
+    "pyarrow>=14.0",
+]
+dune = [
+    "dune-client>=1.7",
+    "pandas>=2.0",
+    "pyarrow>=14.0",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+clmm-fetch = "clmm_bench.data_clients.dune_client.fetch:main"
+clmm-check = "clmm_bench.check:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

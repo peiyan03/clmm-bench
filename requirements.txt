@@ -1,0 +1,3 @@
+# Convenience install for data ingestion. Package metadata and versions live in
+# pyproject.toml so dependency declarations have one source of truth.
+.[dune]
