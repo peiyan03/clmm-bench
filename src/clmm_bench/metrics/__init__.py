@@ -7,7 +7,7 @@ simulation. Monetary values are in token1 units.
 
 from typing import Sequence
 
-from .engine import StepRecord
+from ..engine import StepRecord
 
 
 def total_return(records: Sequence[StepRecord], initial_capital: float) -> float:

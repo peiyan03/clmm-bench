@@ -12,43 +12,20 @@ The engine ties the pieces together as follows:
 This ordering prevents a strategy from using a bar's closing price to rebalance
 and then earning fees from that same already-completed bar.
 
-Fee model (the key assumption)
-------------------------------
-Fees are attributed with a simple linear *liquidity-share* model::
-
-    fee_step = fee_tier * volume * (L / (active_liquidity + L))
-
-``active_liquidity`` is the existing pool liquidity before adding the simulated
-position. If it is unavailable, the position is assumed to capture the full
-``fee_tier * volume`` while in range. Fee eligibility is evaluated from one
-representative bar price, so partial in-range time within a bar is not modelled.
-This intentionally simple assumption is isolated in :func:`accrue_fee`.
+Fee accrual is delegated to :func:`clmm_bench.engine.fees.accrue_fee`; see that
+module for the fee model (a linear liquidity-share approximation) and its
+limitations.
 """
 
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-from . import v3_math
-from .data import DataSource
-from .market import MarketState
-from .pool import Pool
-from .position import LPPosition
-from .strategy import Strategy
-
-
-def accrue_fee(position: LPPosition, state: MarketState, fee_tier: float) -> float:
-    """Return the fee (token1 units) earned by ``position`` over one step.
-
-    Zero when the position is out of range. See the module docstring for the
-    model and its limitations.
-    """
-    if not position.is_in_range(state.price):
-        return 0.0
-    if state.active_liquidity is None or state.active_liquidity <= 0:
-        share = 1.0
-    else:
-        share = position.liquidity / (state.active_liquidity + position.liquidity)
-    return fee_tier * state.volume * share
+from ..core import v3_math
+from ..core.pool import Pool
+from ..core.position import LPPosition
+from ..data import DataSource
+from ..strategies import Strategy
+from .fees import accrue_fee
 
 
 @dataclass
@@ -158,7 +135,10 @@ class SimulationEngine:
                 new_range: Optional[Tuple[float, float]] = self.strategy.rebalance(state, position)
                 rebalanced = new_range is not None
                 rebalance_cost = 0.0
-                if rebalanced:
+                # Narrow on new_range itself (not the bool) so the unpack below is
+                # type-safe -- the type checker can't see that ``rebalanced`` implies
+                # ``new_range is not None``.
+                if new_range is not None:
                     # Redeploy the current principal, less the transaction cost,
                     # into the new range. Accrued fees are kept aside (not
                     # redeployed) so they are never destroyed by a rebalance.

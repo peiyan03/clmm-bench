@@ -6,7 +6,7 @@ pipeline, not a real experiment.
 
 Run from the repository root::
 
-    python3 run_skeleton.py
+    python experiments/run_skeleton.py
 """
 
 from clmm_bench import (

@@ -6,7 +6,7 @@ live API key and is exercised by ``clmm-check dune``, not by the unit tests.
 """
 from datetime import date
 
-from clmm_bench.data_clients.dune_client.fetch import iter_months
+from clmm_bench.data.clients.dune.fetch import iter_months
 
 
 def test_iter_months_single_partial_month():

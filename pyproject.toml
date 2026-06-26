@@ -28,7 +28,7 @@ dev = [
 ]
 
 [project.scripts]
-clmm-fetch = "clmm_bench.data_clients.dune_client.fetch:main"
+clmm-fetch = "clmm_bench.data.clients.dune.fetch:main"
 clmm-check = "clmm_bench.check:main"
 
 [tool.setuptools.packages.find]

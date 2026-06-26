@@ -1,13 +1,13 @@
 """Tests for the pool registry and PoolSpec (stdlib-only, no network)."""
 import math
 
-from clmm_bench.data_clients import (
+from clmm_bench.data.clients import (
     POOL_REGISTRY,
     UniswapV3PoolSpec,
     get_pool,
     register_pool,
 )
-from clmm_bench.pool import Pool
+from clmm_bench import Pool
 
 
 def test_builtin_pool_registered():

@@ -39,7 +39,7 @@ DEFAULT_CHECK = "dune"
 def _dune_runner(argv):
     # Lazy import: only pull in the Dune/pandas-touching module when actually
     # running this check, so e.g. ``clmm-check config`` needs none of it.
-    from .data_clients.dune_client.check import main as dune_main
+    from .data.clients.dune.check import main as dune_main
 
     return dune_main(argv)
 

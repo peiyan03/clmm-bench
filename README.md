@@ -37,7 +37,10 @@ python3 -m venv .venv
 
 # Run tests and the synthetic smoke demo
 .venv/bin/python -m pytest
-.venv/bin/python run_skeleton.py
+.venv/bin/python experiments/run_skeleton.py
+
+# Run the full-period historical baseline
+.venv/bin/python experiments/run_historical.py
 ```
 
 Example output:
@@ -64,22 +67,38 @@ Reset   (band, width=0.1)
 
 ## Repository layout
 
+The package is organised along the simulation pipeline
+(**data → engine → strategy → metrics → evaluation → reporting**):
+
 ```
 src/clmm_bench/          Importable framework package
+├── __init__.py          Curated public API (stable re-exports)
 ├── check.py             clmm-check : project-wide pre-flight / audit dispatcher
-├── data.py              Synthetic and historical DataSource implementations
-├── engine.py            SimulationEngine event loop and fee model
-├── market.py            MarketState passed through the simulation
-├── metrics.py           Pure performance-metric functions
-├── pool.py              Static pool description
-├── position.py          Concentrated-liquidity position
-├── strategy.py          Strategy interface and baseline strategies
-├── v3_math.py           Uniswap v3 position mathematics
-└── data_clients/        Data ingestion: pool registry + provider clients
-    ├── pools.py         PoolSpec registry (extensible)
-    └── dune_client/     Dune fetch (clmm-fetch) + setup check (clmm-check dune)
+├── core/                Domain objects + v3 math
+│   ├── market.py        MarketState passed through the simulation
+│   ├── pool.py          Static pool description
+│   ├── position.py      Concentrated-liquidity position
+│   └── v3_math.py       Uniswap v3 position mathematics
+├── engine/              Event-driven simulation engine
+│   ├── engine.py        SimulationEngine event loop + StepRecord
+│   └── fees.py          Fee-accrual model (the key assumption)
+├── strategies/          Strategy taxonomy (base + baselines)
+│   ├── base.py          Strategy interface
+│   ├── passive.py       Passive (wide, fixed) baseline
+│   └── reset.py         Reset (re-centring) baseline
+├── data/                Data layer
+│   ├── base.py          DataSource interface
+│   ├── synthetic.py     Synthetic GBM source (room for OU / jump regimes)
+│   ├── historical.py    HistoricalParquetSource (real on-chain replay)
+│   └── clients/         Ingestion: pool registry + provider fetchers
+│       ├── pools.py     PoolSpec registry (extensible)
+│       └── dune/        Dune fetch (clmm-fetch) + setup check (clmm-check dune)
+├── metrics/             Pure performance-metric functions
+├── evaluation/          RESERVED: regime segmentation, comparison, sensitivity
+└── reporting/           RESERVED: result tables and plots
+experiments/             Runnable synthetic and historical baseline studies
+configs/                 RESERVED: YAML experiment specs
 tests/                   Focused unit and replay tests
-run_skeleton.py          Synthetic end-to-end smoke demo
 pyproject.toml           Package metadata, dependency groups, console scripts
 docs/                    Preliminary project report
 ```
@@ -137,7 +156,8 @@ earning fees from that same completed bar.
 - [ ] Refine the fee-attribution model (data-dependent)
 - [ ] Capital-efficiency and risk-adjusted metrics (Sharpe, Sortino, max drawdown)
 - [ ] Configuration/runner layer (YAML experiments) and result reporting
-- [ ] Formal historical experiment runner and market-regime evaluation
+- [x] Formal full-period historical experiment runner
+- [ ] Market-regime evaluation
 - [ ] Optional ETH-USDC 0.30% fee-tier comparison
 - [ ] Synthetic market regimes (trending, mean-reverting, high-volatility)
 - [ ] Robustness and sensitivity analysis
