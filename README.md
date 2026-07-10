@@ -90,8 +90,8 @@ src/clmm_bench/          Importable framework package
 │   ├── base.py          DataSource interface
 │   ├── synthetic.py     Synthetic GBM source (room for OU / jump regimes)
 │   ├── historical.py    HistoricalParquetSource (real on-chain replay)
-│   └── clients/         Ingestion: pool registry + provider fetchers
-│       ├── pools.py     PoolSpec registry (extensible)
+│   ├── pools.py         PoolSpec registry (shared pool metadata)
+│   └── clients/         Provider-specific fetchers
 │       └── dune/        Dune fetch (clmm-fetch) + setup check (clmm-check dune)
 ├── metrics/             Pure performance-metric functions
 ├── evaluation/          RESERVED: regime segmentation, comparison, sensitivity

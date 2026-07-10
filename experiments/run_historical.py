@@ -24,7 +24,7 @@ from clmm_bench import (
     Strategy,
     metrics,
 )
-from clmm_bench.data.clients.pools import USDC_WETH_005
+from clmm_bench.data.pools import USDC_WETH_005
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]

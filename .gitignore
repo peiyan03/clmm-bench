@@ -1,5 +1,5 @@
-# ── Project data (regenerate with scripts/fetch_pool_data.py) ────────────────
-data/
+# ── Project data - RAW ────────────────
+/data/raw/
 
 # ── Secrets / credentials (Dune API key etc.) ───────────────────────────────
 .env
