@@ -4,7 +4,7 @@ import importlib.util
 from pathlib import Path
 
 
-RUNNER_PATH = Path(__file__).parents[1] / "experiments" / "run_historical.py"
+RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "run_historical.py"
 SPEC = importlib.util.spec_from_file_location("run_historical", RUNNER_PATH)
 run_historical = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(run_historical)

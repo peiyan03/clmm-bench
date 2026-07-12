@@ -36,4 +36,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+# importlib mode lets tests live in package-mirrored subfolders without
+# __init__.py files and avoids same-basename collisions under src layout.
+addopts = "-ra --import-mode=importlib"
