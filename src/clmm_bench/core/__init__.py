@@ -1,9 +1,14 @@
-"""Core domain objects and Uniswap v3 math.
+"""Core domain objects and Uniswap v3 math -- the stable foundation every other
+layer builds on. See ``core/README.md`` for full details.
 
-The stable foundation of CLMM-Bench: the immutable :class:`MarketState` that
-flows through the simulation, the :class:`Pool` descriptor, the
-:class:`LPPosition` principal object, and the :mod:`v3_math` primitives they all
-build on. Everything else in the framework depends on this layer.
+* :class:`MarketState` (``market.py``) -- immutable per-step market snapshot
+  (price, volume, active liquidity) passed from data sources to the engine.
+* :class:`Pool` (``pool.py``) -- static CLMM pool descriptor: fee tier + token
+  labels.
+* :class:`LPPosition` (``position.py``) -- a concentrated-liquidity position's
+  principal: price range + liquidity (no fee state).
+* :mod:`v3_math` (``v3_math.py``) -- pure Uniswap v3 math primitives the objects
+  above delegate to (tick/price conversions, position amounts and value).
 """
 
 from . import v3_math

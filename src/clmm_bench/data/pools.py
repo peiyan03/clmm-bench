@@ -19,7 +19,7 @@ framework without the optional data dependencies.
 """
 
 from dataclasses import dataclass
-from typing import Dict
+from typing import Dict, TypeVar
 
 from ..core.pool import Pool
 
@@ -71,10 +71,11 @@ class PoolSpec:
 
 
 POOL_REGISTRY: Dict[str, PoolSpec] = {}
+PoolSpecT = TypeVar("PoolSpecT", bound=PoolSpec)
 
 
-def register_pool(spec: PoolSpec) -> PoolSpec:
-    """Add ``spec`` to the registry under ``spec.key`` and return it.
+def register_pool(spec: PoolSpecT) -> PoolSpecT:
+    """Add ``spec`` to the registry under ``spec.key`` and return it (same type).
 
     Raises :class:`ValueError` if the key is already registered, so duplicate
     definitions fail loudly rather than silently shadowing one another.

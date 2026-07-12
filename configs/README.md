@@ -7,7 +7,7 @@ metric panel to report. A loader (planned, e.g. `clmm_bench.config`) will turn a
 spec into the objects an `experiments/` script runs.
 
 No specs or loader exist yet — this directory only reserves the home and fixes
-the intended shape. Sketch of a future spec:
+the intended shape.
 
 ```yaml
 # configs/example.yaml  (illustrative — not yet consumed by any code)
