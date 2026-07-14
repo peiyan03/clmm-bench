@@ -1,13 +1,14 @@
-"""Evaluation layer (reserved -- not yet implemented).
+"""Evaluation layer: cross-strategy analysis above the per-run metrics.
 
-Home for cross-strategy *evaluation* that sits above the raw per-run metrics:
+* :func:`compare_strategies` -- the multi-strategy comparison harness (implemented).
+* Reserved (not yet implemented): market-regime segmentation
+  (``evaluation.regimes``) and sensitivity analysis -- the bar-granularity /
+  fee-eligibility check flagged for the methodology (``evaluation.sensitivity``,
+  decision D-006).
 
-* market-regime segmentation (bull / bear / chop windows),
-* the multi-strategy comparison harness (run the taxonomy under common data and
-  assumptions, then tabulate the metric panel side by side),
-* sensitivity analyses -- including the bar-granularity / fee-eligibility check
-  flagged for the methodology (see decision D-006).
-
-No code yet; this package only reserves the home so that work has an obvious
-place to land without reshaping the pipeline.
+Pure computation; presentation lives in :mod:`clmm_bench.reporting`.
 """
+
+from .comparison import StrategyResult, compare_strategies
+
+__all__ = ["StrategyResult", "compare_strategies"]

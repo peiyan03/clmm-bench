@@ -1,7 +1,13 @@
-"""Reporting layer (reserved -- not yet implemented).
+"""Reporting layer: present evaluation output as dissertation-ready results.
 
-Home for turning simulation and evaluation output into dissertation-ready
-results: summary tables and plots (matplotlib). Kept separate from
-:mod:`clmm_bench.evaluation` so that *computing* results and *presenting* them
-stay decoupled. No code yet; this package only reserves the home.
+* :func:`comparison_table` -- Markdown/plain-text tables (standard library, implemented).
+* Reserved (not yet implemented): plots (matplotlib) in ``reporting.plots`` behind
+  the optional ``[plot]`` extra -- so importing tables needs no third-party dependency.
+
+Kept separate from :mod:`clmm_bench.evaluation` so that *computing* results and
+*presenting* them stay decoupled.
 """
+
+from .tables import comparison_table
+
+__all__ = ["comparison_table"]

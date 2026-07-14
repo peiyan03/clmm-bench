@@ -26,6 +26,9 @@ dune = [
 dev = [
     "pytest>=8.0",
 ]
+plot = [
+    "matplotlib>=3.7",
+]
 
 [project.scripts]
 clmm-fetch = "clmm_bench.data.clients.dune.fetch:main"

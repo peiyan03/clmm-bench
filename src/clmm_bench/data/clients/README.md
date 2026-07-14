@@ -71,6 +71,12 @@ Output:
 | `data/raw/<pool>/<YYYY-MM>_<gran>.parquet` | per-month cache (resumable — re-running skips cached months) |
 | `data/<pool>_<gran>.parquet` | merged file the backtest reads |
 
+**Naming convention** (relied on for auto-deriving the annualisation frequency):
+`<token0>_<token1>_<feetier>_<granularity>.parquet`, i.e. `<poolkey>_<granularity>`
+where the pool key is `<token0>_<token1>_<feetier>` (e.g. `usdc_weth_005_hour.parquet`).
+The granularity is always the trailing `_`-token, so
+`metrics.periods_per_year_from_dataset(name)` can resolve it (`hour` → 8760).
+
 The pull is **month-by-month and resumable**: interrupt it and re-run to
 continue. Use `--force` to re-download a window.
 
