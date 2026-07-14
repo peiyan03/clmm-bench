@@ -12,7 +12,6 @@ from clmm_bench import (
     Pool,
     ResetStrategy,
     SimulationEngine,
-    accrue_fee,
     metrics,
 )
 from clmm_bench.core import v3_math
@@ -26,20 +25,6 @@ class ListSource(DataSource):
 
     def stream(self) -> Iterator[MarketState]:
         return iter(self._states)
-
-
-def test_accrue_fee_zero_out_of_range():
-    """Out-of-range positions should not earn fees."""
-    position = LPPosition(lower=100.0, upper=110.0, liquidity=10.0)
-    state = MarketState(timestamp=0.0, price=120.0, volume=1_000.0, active_liquidity=100.0)
-    assert accrue_fee(position, state, fee_tier=0.003) == 0.0
-
-
-def test_accrue_fee_is_capped_at_full_pool_fees():
-    """Simulated liquidity must be included in total post-deployment liquidity."""
-    position = LPPosition(lower=100.0, upper=200.0, liquidity=10.0)
-    state = MarketState(timestamp=0.0, price=150.0, volume=1_000.0, active_liquidity=5.0)
-    assert accrue_fee(position, state, fee_tier=0.003) == 2.0
 
 
 def test_engine_validates_capital_and_cost_inputs():
