@@ -36,7 +36,7 @@ def run_one(name: str, strategy, initial_capital: float) -> None:
     print("\n" + name)
     print("  total return    : {:+.2%}".format(metrics.total_return(records, initial_capital)))
     print("  fee income      : {:,.2f} USDC".format(metrics.fee_income(records)))
-    print("  principal vs HODL: {:+.2%}".format(metrics.principal_vs_hodl(records)))
+    print("  impermanent loss : {:+.2%}".format(metrics.impermanent_loss(records)))
     print("  rebalance costs  : {:,.2f} USDC".format(metrics.rebalance_costs(records)))
     print("  time in range   : {:.1%}".format(metrics.time_in_range(records)))
     print("  rebalances      : {}".format(metrics.rebalance_count(records)))

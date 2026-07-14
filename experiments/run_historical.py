@@ -1,9 +1,12 @@
 """Historical baseline experiment for CLMM-Bench.
 
 Runs the current strategy set over the fetched ETH/USDC 0.05% hourly dataset
-under common capital and transaction-cost assumptions. This establishes the
-full-period baseline before market-regime classification or fee-model
-sensitivity analysis is added.
+under common capital and transaction-cost assumptions, and prints the full metric
+panel side by side. This establishes the full-period baseline before market-regime
+classification or fee-model sensitivity analysis is added.
+
+The heavy lifting lives in the library: :func:`clmm_bench.evaluation.compare_strategies`
+computes the panel; :func:`clmm_bench.reporting.comparison_table` presents it.
 
 Run from the repository root::
 
@@ -12,7 +15,6 @@ Run from the repository root::
 """
 
 import argparse
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional, Sequence, Tuple
 
@@ -20,29 +22,16 @@ from clmm_bench import (
     HistoricalParquetSource,
     PassiveStrategy,
     ResetStrategy,
-    SimulationEngine,
     Strategy,
     metrics,
 )
 from clmm_bench.data.pools import USDC_WETH_005
+from clmm_bench.evaluation import StrategyResult, compare_strategies
+from clmm_bench.reporting import comparison_table
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DATA_PATH = REPOSITORY_ROOT / "data" / "usdc_weth_005_hour.parquet"
-
-
-@dataclass(frozen=True)
-class BenchmarkResult:
-    """Headline metrics for one strategy run."""
-
-    name: str
-    bars: int
-    total_return: float
-    fee_income: float
-    principal_vs_hodl: float
-    rebalance_costs: float
-    time_in_range: float
-    rebalances: int
 
 
 STRATEGIES: Sequence[Tuple[str, Callable[[], Strategy]]] = (
@@ -52,91 +41,42 @@ STRATEGIES: Sequence[Tuple[str, Callable[[], Strategy]]] = (
 )
 
 
-def run_strategy(
-    name: str,
-    strategy: Strategy,
-    data_path: Path,
-    initial_capital: float,
-    rebalance_cost_pct: float,
-    start: Optional[str] = None,
-    end: Optional[str] = None,
-) -> BenchmarkResult:
-    """Run one strategy over a fresh replay of the requested historical window."""
-    source = HistoricalParquetSource(
-        str(data_path),
-        liquidity_scale=USDC_WETH_005.liquidity_scale,
-        start=start,
-        end=end,
-    )
-    records = SimulationEngine(
-        source,
-        strategy,
-        USDC_WETH_005.to_pool(),
-        initial_capital=initial_capital,
-        rebalance_cost_pct=rebalance_cost_pct,
-    ).run()
-    if not records:
-        raise ValueError("historical window contains no market bars")
-
-    return BenchmarkResult(
-        name=name,
-        bars=len(records),
-        total_return=metrics.total_return(records, initial_capital),
-        fee_income=metrics.fee_income(records),
-        principal_vs_hodl=metrics.principal_vs_hodl(records),
-        rebalance_costs=metrics.rebalance_costs(records),
-        time_in_range=metrics.time_in_range(records),
-        rebalances=metrics.rebalance_count(records),
-    )
-
-
 def run_benchmark(
     data_path: Path = DEFAULT_DATA_PATH,
     initial_capital: float = 10_000.0,
     rebalance_cost_pct: float = 0.0005,
     start: Optional[str] = None,
     end: Optional[str] = None,
-) -> Sequence[BenchmarkResult]:
-    """Run every baseline strategy with identical data and assumptions."""
-    return [
-        run_strategy(
-            name,
-            strategy_factory(),
-            data_path,
-            initial_capital,
-            rebalance_cost_pct,
-            start,
-            end,
+) -> Sequence[StrategyResult]:
+    """Run every baseline strategy over the historical window, common assumptions.
+
+    Annualisation for the risk metrics is derived from the dataset filename (the
+    ``<poolkey>_<granularity>`` convention); falls back to hourly for a
+    non-standard name.
+    """
+    data_path = Path(data_path)
+
+    def source_factory() -> HistoricalParquetSource:
+        return HistoricalParquetSource(
+            str(data_path),
+            liquidity_scale=USDC_WETH_005.liquidity_scale,
+            start=start,
+            end=end,
         )
-        for name, strategy_factory in STRATEGIES
-    ]
 
+    try:
+        periods_per_year = metrics.periods_per_year_from_dataset(data_path.name)
+    except ValueError:
+        periods_per_year = metrics.HOURLY_PERIODS_PER_YEAR
 
-def print_results(
-    results: Sequence[BenchmarkResult],
-    data_path: Path,
-    initial_capital: float,
-    rebalance_cost_pct: float,
-    start: Optional[str],
-    end: Optional[str],
-) -> None:
-    """Print the baseline assumptions and headline metrics."""
-    window = "{} to {}".format(start or "dataset start", end or "dataset end")
-    print("CLMM-Bench historical baseline | {}".format(USDC_WETH_005.label))
-    print("  data              : {}".format(data_path))
-    print("  window            : {}".format(window))
-    print("  initial capital   : {:,.2f} USDC".format(initial_capital))
-    print("  rebalance cost    : {:.4%}".format(rebalance_cost_pct))
-
-    for result in results:
-        print("\n" + result.name)
-        print("  bars              : {:,}".format(result.bars))
-        print("  total return      : {:+.2%}".format(result.total_return))
-        print("  fee income        : {:,.2f} USDC".format(result.fee_income))
-        print("  principal vs HODL : {:+.2%}".format(result.principal_vs_hodl))
-        print("  rebalance costs   : {:,.2f} USDC".format(result.rebalance_costs))
-        print("  time in range     : {:.2%}".format(result.time_in_range))
-        print("  rebalances        : {}".format(result.rebalances))
+    return compare_strategies(
+        source_factory,
+        STRATEGIES,
+        USDC_WETH_005.to_pool(),
+        initial_capital=initial_capital,
+        rebalance_cost_pct=rebalance_cost_pct,
+        periods_per_year=periods_per_year,
+    )
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -173,14 +113,13 @@ def main(argv=None) -> int:
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
 
-    print_results(
-        results,
-        args.data,
-        args.capital,
-        args.rebalance_cost_pct,
-        args.start,
-        args.end,
-    )
+    window = "{} to {}".format(args.start or "dataset start", args.end or "dataset end")
+    print("CLMM-Bench historical baseline | {}".format(USDC_WETH_005.label))
+    print("  data    : {}".format(args.data))
+    print("  window  : {}".format(window))
+    print("  capital : {:,.2f} USDC   rebalance cost : {:.4%}".format(args.capital, args.rebalance_cost_pct))
+    print()
+    print(comparison_table(results))
     return 0
 
 
