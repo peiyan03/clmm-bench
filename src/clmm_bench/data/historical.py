@@ -21,20 +21,31 @@ class HistoricalParquetSource(DataSource):
     columns::
 
         ts, swap_count, price_open, price_high, price_low, price_close,
-        volume_usdc, volume_weth, liquidity_close
+        volume_numeraire, volume_base, liquidity_close
 
-    Mapping to :class:`MarketState` (framework convention: token0 = ETH,
-    token1 = USDC, ``price`` = USDC per ETH, numeraire = USDC):
+    Mapping to :class:`MarketState` (framework convention: ``token0`` is the
+    *base* asset, ``token1`` the *numeraire*, and ``price`` = numeraire per
+    base -- e.g. USDC per ETH for the USDC/WETH pools, WETH per wstETH for
+    wstETH/WETH):
 
     * ``price``            <- ``price_field`` (default ``price_close``)
-    * ``volume``           <- ``volume_usdc``  (token1 units, drives fee accrual)
+    * ``volume``           <- ``volume_numeraire`` (token1 units, drives fee accrual)
     * ``active_liquidity`` <- ``liquidity_close * liquidity_scale``
+
+    .. note::
+       Parquet written before the multi-pool generalisation names the volume
+       columns ``volume_usdc`` / ``volume_weth`` (they hardcoded the USDC/WETH
+       pool). ``volume_usdc`` is accepted as a synonym of ``volume_numeraire``
+       so those files still replay unchanged -- the two are identical for that
+       pool (verified against Dune queries 7655686 and 7981577).
 
     The on-chain ``liquidity`` field is a raw integer that is *not* on the same
     scale as the framework's human-unit position liquidity ``L``. They are
     reconciled by ``liquidity_scale = 10 ** (-(dec0 + dec1) / 2)`` so simulated
     and existing liquidity are comparable. For a USDC(6)/
-    WETH(18) pool that factor is ``1e-12`` (the default).
+    WETH(18) pool that factor is ``1e-12`` (the default); pass the value from
+    the pool's :attr:`~clmm_bench.data.pools.UniswapV3PoolSpec.liquidity_scale`
+    for any other pool.
 
     Parameters
     ----------
@@ -47,6 +58,9 @@ class HistoricalParquetSource(DataSource):
     start, end:
         Optional ISO date/time strings (UTC) to restrict the replay window:
         ``start <= ts < end``.
+    reindex:
+        Optional calendar cadence. ``"hour"`` inserts quiet hourly bars, forward
+        filling price/liquidity and setting missing-hour volume to zero.
     """
 
     def __init__(
@@ -56,6 +70,7 @@ class HistoricalParquetSource(DataSource):
         liquidity_scale: float = 1e-12,
         start: Optional[str] = None,
         end: Optional[str] = None,
+        reindex: Optional[str] = None,
     ) -> None:
         self.path = path
         self.price_field = price_field
@@ -64,6 +79,18 @@ class HistoricalParquetSource(DataSource):
         self.liquidity_scale = liquidity_scale
         self.start = start
         self.end = end
+        if reindex not in (None, "hour"):
+            raise ValueError("reindex must be None or 'hour'")
+        self.reindex = reindex
+        self._volume_field: Optional[str] = None
+
+    #: Volume column names, in priority order. ``volume_usdc`` is the legacy
+    #: USDC/WETH-only name kept for backward compatibility (see class docstring).
+    VOLUME_FIELDS = ("volume_numeraire", "volume_usdc")
+
+    def _resolve_volume_field(self, columns) -> Optional[str]:
+        """Return the first present volume column, or ``None`` if there is none."""
+        return next((name for name in self.VOLUME_FIELDS if name in columns), None)
 
     def _load(self):
         """Load, validate, sort, and optionally filter the Parquet data."""
@@ -76,8 +103,11 @@ class HistoricalParquetSource(DataSource):
             ) from exc
 
         df = pd.read_parquet(self.path)
-        required = {"ts", "volume_usdc", "liquidity_close", self.price_field}
-        missing = sorted(required.difference(df.columns))
+        # Report every schema problem in one error, not just the first one.
+        missing = sorted({"ts", "liquidity_close", self.price_field}.difference(df.columns))
+        self._volume_field = self._resolve_volume_field(df.columns)
+        if self._volume_field is None:
+            missing.append(" or ".join(self.VOLUME_FIELDS))
         if missing:
             available = ", ".join(sorted(str(column) for column in df.columns))
             raise ValueError(
@@ -88,15 +118,39 @@ class HistoricalParquetSource(DataSource):
         # Be robust to ts stored as strings (older ingestion runs).
         df["ts"] = pd.to_datetime(df["ts"], utc=True)
         df = df.sort_values("ts").reset_index(drop=True)
+        if self.reindex == "hour":
+            df = self._reindex_hourly(df)
         if self.start is not None:
             df = df[df["ts"] >= pd.Timestamp(self.start, tz="UTC")]
         if self.end is not None:
             df = df[df["ts"] < pd.Timestamp(self.end, tz="UTC")]
         return df
 
+    def _reindex_hourly(self, df):
+        """Insert zero-volume quiet hours for a uniform decision cadence."""
+        if df.empty:
+            return df
+        volume_field = self._volume_field
+        assert volume_field is not None
+        start = df["ts"].min().floor("h")
+        end = df["ts"].max().floor("h")
+        # Build the index via pandas after import in _load; avoids a module-level
+        # dependency while keeping the reindex policy close to the source.
+        import pandas as pd
+
+        hourly_index = pd.date_range(start, end, freq="h", tz="UTC")
+        hourly = df.set_index("ts").reindex(hourly_index)
+        fill_columns = [self.price_field, "liquidity_close"]
+        hourly[fill_columns] = hourly[fill_columns].ffill()
+        hourly[volume_field] = hourly[volume_field].fillna(0.0)
+        hourly = hourly.dropna(subset=[self.price_field, "liquidity_close"])
+        hourly = hourly.reset_index().rename(columns={"index": "ts"})
+        return hourly
+
     def stream(self) -> Iterator[MarketState]:
         """Yield validated historical bars as chronological market states."""
         df = self._load()
+        volume_field = self._volume_field
         for row in df.itertuples(index=False):
             ts = getattr(row, "ts")
             # Epoch seconds as a float -- stable for ordering and labelling.
@@ -108,6 +162,6 @@ class HistoricalParquetSource(DataSource):
             yield MarketState(
                 timestamp=timestamp,
                 price=float(getattr(row, self.price_field)),
-                volume=float(getattr(row, "volume_usdc")),
+                volume=float(getattr(row, volume_field)),
                 active_liquidity=active_liquidity,
             )

@@ -52,3 +52,31 @@ def test_benchmark_rejects_empty_window(tmp_path):
         return
 
     raise AssertionError("expected ValueError for an empty historical window")
+
+
+def test_data_path_for_pool_uses_requested_directory(tmp_path):
+    path = run_historical.data_path_for_pool(
+        "dai_usdc_001",
+        data_dir=tmp_path,
+    )
+
+    assert path == tmp_path / "dai_usdc_001_hour.parquet"
+
+
+def test_cli_runs_with_explicit_data_path(tmp_path, capsys):
+    path = tmp_path / "bars.parquet"
+    _write_fixture(path)
+
+    status = run_historical.main([
+        "--data",
+        str(path),
+        "--start",
+        "2026-01-01",
+        "--end",
+        "2026-01-02",
+    ])
+
+    captured = capsys.readouterr()
+    assert status == 0
+    assert "CLMM-Bench historical baseline | USDC/WETH 0.05%" in captured.out
+    assert "Passive wide (width=0.5)" in captured.out

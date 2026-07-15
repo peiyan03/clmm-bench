@@ -1,5 +1,10 @@
-# ── Project data - RAW ────────────────
-/data/raw/
+# ── Project data ────────────────
+/data
+/results
+
+# ── Throwaway smoke-test result bundles (keep full_window as the committed evidence)
+/experiments/results/*_smoke/
+/experiments/results/smok/
 
 # ── Secrets / credentials (Dune API key etc.) ───────────────────────────────
 .env
