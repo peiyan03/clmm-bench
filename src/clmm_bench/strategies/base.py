@@ -4,12 +4,7 @@ A ``Strategy`` decides *where* to place liquidity (the price range) and *when*
 to move it. It is intentionally decoupled from position sizing and cost
 accounting: it only returns ranges, and the engine turns a range into a concrete
 :class:`~clmm_bench.core.position.LPPosition` (sizing liquidity from available
-capital and charging transaction costs). This keeps strategies small, pure, and
-easy to test, and lets new strategies plug in without touching the engine.
-
-Concrete baselines live in sibling modules (:mod:`clmm_bench.strategies.passive`,
-:mod:`clmm_bench.strategies.reset`); new strategy classes (fixed-narrow, active,
-...) are added as further siblings.
+capital and charging transaction costs).
 """
 
 from abc import ABC, abstractmethod
