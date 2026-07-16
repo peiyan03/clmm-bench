@@ -147,11 +147,21 @@ class HistoricalParquetSource(DataSource):
         hourly = hourly.reset_index().rename(columns={"index": "ts"})
         return hourly
 
+    @staticmethod
+    def _optional(value) -> Optional[float]:
+        """Return ``float(value)`` or ``None`` for missing/NaN cells (quiet hours)."""
+        if value is None:
+            return None
+        value = float(value)
+        return None if math.isnan(value) else value
+
     def stream(self) -> Iterator[MarketState]:
         """Yield validated historical bars as chronological market states."""
         df = self._load()
         volume_field = self._volume_field
         assert volume_field is not None  # _load() raises if no volume column
+        has_high = "price_high" in df.columns
+        has_low = "price_low" in df.columns
         for row in df.itertuples(index=False):
             ts = getattr(row, "ts")
             # Epoch seconds as a float -- stable for ordering and labelling.
@@ -160,9 +170,15 @@ class HistoricalParquetSource(DataSource):
             active_liquidity = (
                 float(liq) * self.liquidity_scale if liq is not None else None
             )
+            # High/low drive intra-bar fee eligibility; absent (legacy files) or
+            # NaN (reindexed quiet hours) -> None -> close-only fallback.
+            high = self._optional(getattr(row, "price_high")) if has_high else None
+            low = self._optional(getattr(row, "price_low")) if has_low else None
             yield MarketState(
                 timestamp=timestamp,
                 price=float(getattr(row, self.price_field)),
                 volume=float(getattr(row, volume_field)),
                 active_liquidity=active_liquidity,
+                high=high,
+                low=low,
             )
