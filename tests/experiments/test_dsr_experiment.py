@@ -67,4 +67,7 @@ def test_cli_writes_dsr_csv(tmp_path):
         rows = list(csv.DictReader(handle))
     assert rows[0]["pool"] == "dai_usdc_001"
     assert 0.0 <= float(rows[0]["deflated_sharpe_ratio"]) <= 1.0
-    assert {"sharpe_annual", "expected_max_sharpe_daily", "skew", "kurtosis"}.issubset(rows[0])
+    assert 0.0 <= float(rows[0]["deflated_sharpe_ratio_effective_n"]) <= 1.0
+    assert float(rows[0]["effective_n"]) <= float(rows[0]["n_trials"])
+    assert {"sharpe_annual_naive", "expected_max_sharpe_daily", "lag1_autocorr",
+            "skew", "kurtosis"}.issubset(rows[0])

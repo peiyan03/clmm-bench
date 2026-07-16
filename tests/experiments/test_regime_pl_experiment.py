@@ -79,7 +79,12 @@ def test_cli_writes_regime_outputs(tmp_path):
     assert status == 0
     assert (output_dir / "regime_pl.csv").exists()
     assert (output_dir / "regime_summary.csv").exists()
+    assert (output_dir / "regime_significance.csv").exists()
     with (output_dir / "regime_pl.csv").open(newline="") as handle:
         rows = list(csv.DictReader(handle))
     assert rows
     assert {"pool", "label", "optimal_width", "predicted_pl", "divergence_loss"}.issubset(rows[0])
+    with (output_dir / "regime_significance.csv").open(newline="") as handle:
+        sig = list(csv.DictReader(handle))
+    assert {"pool", "n_windows", "pl_div_corr", "pl_div_partial_corr_given_rv",
+            "width_regime_perm_p"}.issubset(sig[0])

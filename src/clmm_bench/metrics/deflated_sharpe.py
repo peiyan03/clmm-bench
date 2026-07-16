@@ -49,7 +49,7 @@ class DSRResult:
     dsr: float
     sharpe: float
     expected_max_sharpe: float
-    n_trials: int
+    n_trials: float
     n_obs: int
     skew: float
     kurtosis: float
@@ -91,11 +91,13 @@ def _variance(values: Sequence[float]) -> float:
     return sum((v - mean) ** 2 for v in values) / (n - 1)
 
 
-def expected_max_sharpe(n_trials: int, sharpe_variance: float) -> float:
+def expected_max_sharpe(n_trials: float, sharpe_variance: float) -> float:
     """Expected maximum per-observation Sharpe under the null across ``n_trials``.
 
-    Uses the Bailey & Lopez de Prado extreme-value approximation. Returns 0.0 when
-    the trial Sharpes have no spread (nothing was really searched over).
+    Uses the Bailey & Lopez de Prado extreme-value approximation. ``n_trials`` may
+    be fractional -- an *effective* number of independent trials when the searched
+    configs are correlated. Returns 0.0 when the trial Sharpes have no spread
+    (nothing was really searched over).
     """
     if n_trials < 2:
         raise ValueError("n_trials must be >= 2")
@@ -108,7 +110,9 @@ def expected_max_sharpe(n_trials: int, sharpe_variance: float) -> float:
 
 
 def deflated_sharpe_ratio(
-    returns: Sequence[float], sharpe_estimates: Sequence[float]
+    returns: Sequence[float],
+    sharpe_estimates: Sequence[float],
+    n_trials: Optional[float] = None,
 ) -> DSRResult:
     """Deflated Sharpe Ratio of ``returns`` given the grid's ``sharpe_estimates``.
 
@@ -119,13 +123,18 @@ def deflated_sharpe_ratio(
     sharpe_estimates:
         Per-observation Sharpe of every config searched (including the winner) --
         their variance is the multiple-testing correction. Must have >= 2 entries.
+    n_trials:
+        Override for the number of trials in the expected-maximum bar. Defaults to
+        ``len(sharpe_estimates)``; pass an *effective* trial count (< N) when the
+        searched configs are correlated, so ``SR0`` is not over-inflated.
     """
     if len(sharpe_estimates) < 2:
         raise ValueError("need at least 2 trial Sharpe estimates")
+    trials = len(sharpe_estimates) if n_trials is None else n_trials
     n_obs = len(returns)
     _mean, std, skew, kurtosis = return_moments(returns)
     sr = _mean / std if std > 0.0 else 0.0
-    sr0 = expected_max_sharpe(len(sharpe_estimates), _variance(sharpe_estimates))
+    sr0 = expected_max_sharpe(trials, _variance(sharpe_estimates))
 
     variance_term = 1.0 - skew * sr + (kurtosis - 1.0) / 4.0 * sr * sr
     if variance_term <= 0.0 or n_obs < 2:
@@ -138,7 +147,7 @@ def deflated_sharpe_ratio(
         dsr=dsr,
         sharpe=sr,
         expected_max_sharpe=sr0,
-        n_trials=len(sharpe_estimates),
+        n_trials=trials,
         n_obs=n_obs,
         skew=skew,
         kurtosis=kurtosis,

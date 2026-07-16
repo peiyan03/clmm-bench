@@ -23,11 +23,17 @@ import argparse
 import csv
 import importlib.util
 import json
+import math
+import random
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from statistics import mean, median
+from statistics import NormalDist, mean, median
 from typing import List, Optional, Sequence
+
+#: Fixed seed so the label-permutation test is reproducible.
+PERMUTATION_SEED = 20260716
+PERMUTATIONS = 5000
 
 from clmm_bench import HistoricalParquetSource, SimulationEngine
 from clmm_bench.data.pools import POOL_REGISTRY, get_pool
@@ -76,6 +82,57 @@ def _pearson(xs: Sequence[float], ys: Sequence[float]) -> float:
     if sx == 0.0 or sy == 0.0:
         return 0.0
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (sx * sy) ** 0.5
+
+
+def _corr_pvalue(r: float, n: int) -> float:
+    """Two-sided p-value for a Pearson r via the Fisher z-transform."""
+    if n < 4 or abs(r) >= 1.0:
+        return float("nan")
+    z = math.atanh(r) * math.sqrt(n - 3)
+    return 2.0 * (1.0 - NormalDist().cdf(abs(z)))
+
+
+def _partial_correlation(x: Sequence[float], y: Sequence[float], z: Sequence[float]) -> float:
+    """Partial correlation of x and y controlling for z.
+
+    Tests whether predicted PL explains realised divergence *beyond* the shared
+    realised-variance factor -- i.e. whether the ``1/width`` weighting adds signal
+    rather than PL and divergence both trivially tracking the same variance.
+    """
+    rxy, rxz, ryz = _pearson(x, y), _pearson(x, z), _pearson(y, z)
+    denom = math.sqrt((1.0 - rxz ** 2) * (1.0 - ryz ** 2))
+    if denom == 0.0:
+        return 0.0
+    return (rxy - rxz * ryz) / denom
+
+
+def _between_label_dispersion(labels: Sequence[str], values: Sequence[float]) -> float:
+    """Weighted variance of per-label means around the overall mean."""
+    groups: dict = {}
+    for label, value in zip(labels, values):
+        groups.setdefault(label, []).append(value)
+    overall = mean(values)
+    return sum(len(v) * (mean(v) - overall) ** 2 for v in groups.values()) / len(values)
+
+
+def _permutation_pvalue(labels: Sequence[str], values: Sequence[float]) -> float:
+    """Permutation p: is the width spread across regimes bigger than chance?
+
+    Shuffles the regime labels and compares the observed between-label dispersion
+    of the optimal width to the null. A small p means the width genuinely moves
+    with the regime rather than being argmax noise.
+    """
+    if len(set(labels)) < 2 or len(values) < 3:
+        return float("nan")
+    observed = _between_label_dispersion(labels, values)
+    rng = random.Random(PERMUTATION_SEED)
+    shuffled = list(labels)
+    hits = 0
+    for _ in range(PERMUTATIONS):
+        rng.shuffle(shuffled)
+        if _between_label_dispersion(shuffled, values) >= observed - 1e-15:
+            hits += 1
+    return (hits + 1) / (PERMUTATIONS + 1)
 
 
 def analyse_pool(
@@ -130,7 +187,7 @@ def analyse_pool(
             start=window_start,
             end=window_end,
             label=window.label,
-            n_obs=best.result.bars,
+            n_obs=len(records),
             optimal_width=optimal_width,
             optimal_config=best.config.name,
             best_total_return=best.result.total_return,
@@ -169,6 +226,39 @@ def summarise(rows: Sequence[WindowRow]) -> List[dict]:
     return summary
 
 
+def pool_significance(rows: Sequence[WindowRow]) -> List[dict]:
+    """Per-pool significance tests for the PL and width-vs-regime claims."""
+    out: List[dict] = []
+    by_pool: dict = {}
+    for row in rows:
+        by_pool.setdefault(row.pool_key, []).append(row)
+    for pool_key, pool_rows in by_pool.items():
+        n = len(pool_rows)
+        pl = [r.predicted_pl for r in pool_rows]
+        div = [r.divergence_loss for r in pool_rows]
+        widths = [r.optimal_width for r in pool_rows]
+        labels = [r.label for r in pool_rows]
+        rv = [r.realized_variance for r in pool_rows]
+        log_rv = [math.log(v) if v > 0 else float("-inf") for v in rv]
+        finite = [i for i, v in enumerate(log_rv) if math.isfinite(v)]
+        w_fin = [widths[i] for i in finite]
+        lrv_fin = [log_rv[i] for i in finite]
+
+        pl_div_r = _pearson(pl, div)
+        width_lrv_r = _pearson(w_fin, lrv_fin) if len(finite) >= 2 else 0.0
+        out.append({
+            "pool": pool_key,
+            "n_windows": n,
+            "pl_div_corr": pl_div_r,
+            "pl_div_corr_p": _corr_pvalue(pl_div_r, n),
+            "pl_div_partial_corr_given_rv": _partial_correlation(pl, div, rv),
+            "width_logrv_corr": width_lrv_r,
+            "width_logrv_corr_p": _corr_pvalue(width_lrv_r, len(finite)),
+            "width_regime_perm_p": _permutation_pvalue(labels, widths),
+        })
+    return out
+
+
 def write_outputs(rows: Sequence[WindowRow], output_dir: Path, config: dict) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "regime_pl_config.json").write_text(
@@ -199,6 +289,13 @@ def write_outputs(rows: Sequence[WindowRow], output_dir: Path, config: dict) -> 
         writer.writeheader()
         for row in summarise(rows):
             writer.writerow(row)
+    significance = pool_significance(rows)
+    if significance:
+        with (output_dir / "regime_significance.csv").open("w", newline="", encoding="utf-8") as handle:
+            writer = csv.DictWriter(handle, fieldnames=list(significance[0].keys()))
+            writer.writeheader()
+            for row in significance:
+                writer.writerow(row)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -240,8 +337,13 @@ def main(argv=None) -> int:
                 "{}:w~{:.3f}(n={})".format(label, mean(widths), len(widths))
                 for label, widths in sorted(widths_by_label.items())
             )
-            corr = _pearson([r.predicted_pl for r in rows], [r.divergence_loss for r in rows])
-            print("  optimal width by regime -> {}   PL~divergence corr={:.3f}".format(summary, corr), flush=True)
+            sig = pool_significance(rows)[0]
+            print("  optimal width by regime -> {}".format(summary), flush=True)
+            print("    width~regime perm p={:.3f}  width~log(RV) r={:+.2f} (p={:.3f})  "
+                  "PL~div r={:+.2f} (p={:.3f}, partial|RV={:+.2f})".format(
+                      sig["width_regime_perm_p"], sig["width_logrv_corr"],
+                      sig["width_logrv_corr_p"], sig["pl_div_corr"],
+                      sig["pl_div_corr_p"], sig["pl_div_partial_corr_given_rv"]), flush=True)
     except (FileNotFoundError, ValueError) as exc:
         parser.error(str(exc))
 
