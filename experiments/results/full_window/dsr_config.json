@@ -1,0 +1,15 @@
+{
+  "data_dir": "/Users/peiyan/Code/Msc-project/Msc_project/data/clean",
+  "end": "2026-06-01T00:00:00Z",
+  "granularity": "hour",
+  "observation": "daily",
+  "pools": [
+    "dai_usdc_001",
+    "usdc_weth_005",
+    "usdc_weth_030",
+    "wbtc_weth_005",
+    "wsteth_weth_001"
+  ],
+  "quick": false,
+  "start": "2023-07-01T00:00:00Z"
+}
