@@ -50,9 +50,9 @@ clmm_bench/data/clients/
 Shared pool metadata and the pool registry live one level up in
 `clmm_bench/data/pools.py`.
 
-`clmm-check` itself is the project-wide check dispatcher (`clmm_bench/check.py`);
-`dune` is the check registered here. Future checks (`data`, `config`, ...) plug
-into the same command — see that module.
+`clmm-check` itself is the check dispatcher (`clmm_bench/data/check.py`); `dune` is
+the check registered here and `data` is the Parquet integrity audit
+(`clmm_bench/data/audit.py`). A `config` check is a future addition — see that module.
 
 ## 1. One-time setup
 

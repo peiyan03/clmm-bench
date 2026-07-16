@@ -1,7 +1,7 @@
 """Pre-flight setup check for the CLMM-Bench Dune data pipeline.
 
 The ``dune`` check behind the ``clmm-check`` umbrella command (see
-:mod:`clmm_bench.check`). Run once after installing, before fetching: it verifies
+:mod:`clmm_bench.data.check`). Run once after installing, before fetching: it verifies
 Python version, ``DUNE_API_KEY``, the ``[dune]`` packages, API auth + query
 visibility, and (by default) a tiny live 1-day fetch through the real code path.
 Exit code is 0 only if every check passed, so ``clmm-check && clmm-fetch`` is safe.
