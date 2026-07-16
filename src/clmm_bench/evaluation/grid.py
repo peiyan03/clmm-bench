@@ -5,6 +5,15 @@ from typing import Callable, Mapping, Optional, Sequence, Tuple
 
 from ..strategies import ResetStrategy, Strategy
 
+#: The canonical reset-strategy sweep (6 widths x 5 thresholds = 30 configs). Kept
+#: here, in the library, so every runner (walk-forward evaluation, PBO) searches
+#: the *same* grid -- a PBO computed over a different grid than the one selected on
+#: would not describe the same experiment.
+DEFAULT_RESET_WIDTHS = (0.02, 0.05, 0.10, 0.20, 0.30, 0.50)
+DEFAULT_RESET_THRESHOLDS = (None, 0.01, 0.02, 0.05, 0.10)
+QUICK_RESET_WIDTHS = (0.05, 0.10)
+QUICK_RESET_THRESHOLDS = (None, 0.02)
+
 
 @dataclass(frozen=True)
 class StrategyConfig:
@@ -38,6 +47,13 @@ def reset_strategy_grid(
                 )
             )
     return tuple(configs)
+
+
+def default_reset_grid(quick: bool = False) -> Tuple[StrategyConfig, ...]:
+    """Return the canonical reset-strategy grid shared across all runners."""
+    widths = QUICK_RESET_WIDTHS if quick else DEFAULT_RESET_WIDTHS
+    thresholds = QUICK_RESET_THRESHOLDS if quick else DEFAULT_RESET_THRESHOLDS
+    return reset_strategy_grid(widths, thresholds)
 
 
 def as_strategy_specs(

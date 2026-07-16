@@ -17,11 +17,15 @@ from typing import Callable, Mapping, Optional, Sequence
 from clmm_bench import HistoricalParquetSource, metrics
 from clmm_bench.data.pools import POOL_REGISTRY, get_pool
 from clmm_bench.evaluation import (
+    DEFAULT_RESET_THRESHOLDS,
+    DEFAULT_RESET_WIDTHS,
+    QUICK_RESET_THRESHOLDS,
+    QUICK_RESET_WIDTHS,
     ScoredConfigResult,
     StrategyConfig,
+    default_reset_grid,
     evaluate_configs,
     make_walk_forward_folds,
-    reset_strategy_grid,
     select_best,
     snap_to_month_start,
 )
@@ -42,10 +46,11 @@ MAIN_STUDY_POOLS = (
 SPARSE_POOL = "usdc_weth_001"
 DEFAULT_START = "2023-07-01T00:00:00Z"
 DEFAULT_END = "2026-06-01T00:00:00Z"
-NORMAL_WIDTHS = (0.02, 0.05, 0.10, 0.20, 0.30, 0.50)
-NORMAL_THRESHOLDS = (None, 0.01, 0.02, 0.05, 0.10)
-QUICK_WIDTHS = (0.05, 0.10)
-QUICK_THRESHOLDS = (None, 0.02)
+# Grid constants live in the library so the PBO runner searches the same sweep.
+NORMAL_WIDTHS = DEFAULT_RESET_WIDTHS
+NORMAL_THRESHOLDS = DEFAULT_RESET_THRESHOLDS
+QUICK_WIDTHS = QUICK_RESET_WIDTHS
+QUICK_THRESHOLDS = QUICK_RESET_THRESHOLDS
 
 
 @dataclass(frozen=True)
@@ -135,10 +140,8 @@ def data_path_for_pool(
 
 
 def build_grid(quick: bool = False) -> tuple[StrategyConfig, ...]:
-    """Return the configured reset-strategy grid."""
-    widths = QUICK_WIDTHS if quick else NORMAL_WIDTHS
-    thresholds = QUICK_THRESHOLDS if quick else NORMAL_THRESHOLDS
-    return reset_strategy_grid(widths, thresholds)
+    """Return the configured reset-strategy grid (shared canonical sweep)."""
+    return default_reset_grid(quick)
 
 
 def default_pools(include_sparse: bool = False) -> tuple[str, ...]:

@@ -12,9 +12,25 @@ Pure computation; presentation lives in :mod:`clmm_bench.reporting`.
 """
 
 from .comparison import StrategyResult, compare_strategies
-from .grid import StrategyConfig, as_strategy_specs, reset_strategy_grid
+from .cscv import PBOResult, pbo
+from .grid import (
+    DEFAULT_RESET_THRESHOLDS,
+    DEFAULT_RESET_WIDTHS,
+    QUICK_RESET_THRESHOLDS,
+    QUICK_RESET_WIDTHS,
+    StrategyConfig,
+    as_strategy_specs,
+    default_reset_grid,
+    reset_strategy_grid,
+)
 from .regimes import RegimeLabel, RegimeWindow, classify_regimes, theil_sen_slope_ci
-from .selection import ScoredConfigResult, evaluate_configs, select_best
+from .selection import (
+    ScoredConfigResult,
+    config_daily_returns,
+    daily_returns_from_records,
+    evaluate_configs,
+    select_best,
+)
 from .walk_forward import (
     WalkForwardFold,
     WalkForwardResult,
@@ -26,12 +42,21 @@ from .walk_forward import (
 __all__ = [
     "StrategyResult",
     "compare_strategies",
+    "PBOResult",
+    "pbo",
     "StrategyConfig",
     "as_strategy_specs",
     "reset_strategy_grid",
+    "default_reset_grid",
+    "DEFAULT_RESET_WIDTHS",
+    "DEFAULT_RESET_THRESHOLDS",
+    "QUICK_RESET_WIDTHS",
+    "QUICK_RESET_THRESHOLDS",
     "ScoredConfigResult",
     "evaluate_configs",
     "select_best",
+    "config_daily_returns",
+    "daily_returns_from_records",
     "WalkForwardFold",
     "WalkForwardResult",
     "make_walk_forward_folds",
