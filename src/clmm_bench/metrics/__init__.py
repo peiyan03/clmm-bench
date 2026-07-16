@@ -45,6 +45,7 @@ from .deflated_sharpe import (
     per_observation_sharpe,
     return_moments,
 )
+from .predictable_loss import predictable_loss, realized_variance
 
 __all__ = [
     # settings / frequency
@@ -79,4 +80,7 @@ __all__ = [
     "expected_max_sharpe",
     "per_observation_sharpe",
     "return_moments",
+    # predictable loss (Cartea et al. 2024)
+    "predictable_loss",
+    "realized_variance",
 ]
