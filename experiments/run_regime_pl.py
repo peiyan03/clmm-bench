@@ -49,7 +49,7 @@ _SPEC.loader.exec_module(run_pbo)
 MAIN_STUDY_POOLS = run_pbo.MAIN_STUDY_POOLS
 DEFAULT_START = run_pbo.DEFAULT_START
 DEFAULT_END = run_pbo.DEFAULT_END
-RESULTS_DIR = run_pbo.REPOSITORY_ROOT / "results" / "regime_pl"
+RESULTS_DIR = run_pbo.REPOSITORY_ROOT / "experiments" / "results" / "regime_pl"
 
 
 @dataclass(frozen=True)

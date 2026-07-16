@@ -46,7 +46,7 @@ DAYS_PER_YEAR = 365.0
 MAIN_STUDY_POOLS = run_pbo.MAIN_STUDY_POOLS
 DEFAULT_START = run_pbo.DEFAULT_START
 DEFAULT_END = run_pbo.DEFAULT_END
-RESULTS_DIR = run_pbo.REPOSITORY_ROOT / "results" / "dsr"
+RESULTS_DIR = run_pbo.REPOSITORY_ROOT / "experiments" / "results" / "dsr"
 
 
 @dataclass(frozen=True)

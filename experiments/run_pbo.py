@@ -51,7 +51,7 @@ from clmm_bench.evaluation.cscv import PBOResult
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = REPOSITORY_ROOT / "data"
 CLEAN_DATA_DIR = DATA_DIR / "clean"
-RESULTS_DIR = REPOSITORY_ROOT / "results" / "pbo"
+RESULTS_DIR = REPOSITORY_ROOT / "experiments" / "results" / "pbo"
 DEFAULT_GRANULARITY = "hour"
 MAIN_STUDY_POOLS = (
     "dai_usdc_001",
