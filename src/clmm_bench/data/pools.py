@@ -19,7 +19,7 @@ framework without the optional data dependencies.
 """
 
 from dataclasses import dataclass
-from typing import Dict, TypeVar
+from typing import Dict, Optional, Tuple, TypeVar
 
 from ..core.pool import Pool
 
@@ -52,6 +52,13 @@ class PoolSpec:
         Whether the raw on-chain price (token1 per token0) must be inverted to
         match the framework convention (price of ``token0`` in ``token1``). The
         ingestion query is responsible for applying this.
+    price_sanity:
+        Optional ``(low, high)`` plausibility band for ``price`` (numeraire per
+        base). This is **not** a market forecast -- it is a *decimals guard*, and
+        it should be set deliberately wide. A wrong ``decimals0``/``decimals1``
+        or a wrong ``invert_price`` produces a price off by many orders of
+        magnitude, which looks like perfectly plausible data until something
+        checks it. ``clmm-check data`` fails loudly if any bar falls outside.
     """
 
     key: str
@@ -64,6 +71,7 @@ class PoolSpec:
     token1: str = "TOKEN1"
     chain: str = "ethereum"
     invert_price: bool = False
+    price_sanity: Optional[Tuple[float, float]] = None
 
     def to_pool(self) -> Pool:
         """Return the simulation-side :class:`~clmm_bench.core.pool.Pool` descriptor."""
@@ -130,9 +138,22 @@ class UniswapV3PoolSpec(PoolSpec):
 
 
 # --- Built-in pools ---------------------------------------------------------
-# The canonical study pool: Uniswap v3 USDC/WETH 0.05% on Ethereum mainnet.
-# On-chain token order is token0 = USDC (6dp), token1 = WETH (18dp); the
-# framework orients prices as USDC per ETH, so the ingestion query inverts.
+# All addresses, decimals, and on-chain token ordering below were verified
+# against Dune on 2026-07-14 (uniswap_v3_ethereum.Factory_evt_PoolCreated +
+# tokens.erc20), not taken from documentation. Twelve-month USD volumes quoted
+# in the comments are from dex.trades over 2025-07-14 -> 2026-07-14 and are the
+# reason each pool was (or was not) selected.
+#
+# ``decimals0``/``decimals1`` are the ON-CHAIN token0/token1 decimals, whereas
+# ``token0``/``token1`` are the FRAMEWORK labels (base, numeraire). When the
+# framework's base is on-chain token1, ``invert_price=True`` and the ingestion
+# query flips both the price and which amount counts as numeraire volume.
+
+# --- Fee-tier axis: same ETH/USD price path, three live fee/liquidity regimes.
+# On-chain token0 = USDC (6dp), token1 = WETH (18dp); the framework orients
+# prices as USDC per ETH, so the ingestion query inverts.
+
+# The canonical study pool. $38.1B 12m volume -- the deepest ETH/USDC pool.
 USDC_WETH_005 = register_pool(
     UniswapV3PoolSpec(
         key="usdc_weth_005",
@@ -144,5 +165,113 @@ USDC_WETH_005 = register_pool(
         token0="ETH",
         token1="USDC",
         invert_price=True,
+        price_sanity=(100.0, 20_000.0),
+    )
+)
+
+# $17.4B 12m volume and 5.5M swaps -- MORE trades than the 0.05% pool. But it is
+# EXCLUDED FROM THE STUDY WINDOW: it only became continuously active in Aug 2024.
+# Hourly bars present per month (of ~720-744), 2023-06 -> 2026-06:
+#     2023-07: 172 (23%)   2024-02: 198 (28%)   2024-06: 213 (30%)
+#     2023-09: 306 (42%)   2024-04: 219 (30%)   2024-07: 567 (76%)
+#                                               2024-08: 740 (99%)  <- turns on
+#                                               2024-10: 744 (100%)
+# Only 21,130 of 26,304 hours (80.3%) have any swap, and the sparse months are the
+# EARLY ones -- exactly the walk-forward training folds. Its huge swap count is
+# almost entirely post-Aug-2024. Registered for reproducibility of this decision;
+# do not fetch it for the main study. (Verified on Dune, 2026-07-14.)
+USDC_WETH_001 = register_pool(
+    UniswapV3PoolSpec(
+        key="usdc_weth_001",
+        address="0xE0554a476A092703abdB3Ef35c80e0D76d32939F",
+        label="USDC/WETH 0.01%",
+        fee_tier=0.0001,
+        decimals0=6,
+        decimals1=18,
+        token0="ETH",
+        token1="USDC",
+        invert_price=True,
+        price_sanity=(100.0, 20_000.0),
+    )
+)
+
+# $4.0B 12m volume. The second tier promised in the preliminary report.
+USDC_WETH_030 = register_pool(
+    UniswapV3PoolSpec(
+        key="usdc_weth_030",
+        address="0x8ad599c3A0ff1De082011EFDDc58f1908eb6e6D8",
+        label="USDC/WETH 0.30%",
+        fee_tier=0.003,
+        decimals0=6,
+        decimals1=18,
+        token0="ETH",
+        token1="USDC",
+        invert_price=True,
+        price_sanity=(100.0, 20_000.0),
+    )
+)
+
+# NOTE: the USDC/WETH 1% pool (0x7bea39867e4169dbe237d55c8242a8f2fcdcc387) is
+# deliberately NOT registered: $9.2M 12m volume, four orders of magnitude below
+# the 0.05% pool. It is an effectively dead market and would not support a
+# credible LP backtest.
+
+# --- Volatility ladder: different price processes, to test whether the optimal
+# range width is volatility-dependent (Cartea et al. 2024, Predictable Loss).
+# The mechanism predicts backtest overfitting should FALL as pair volatility falls.
+
+# Near-zero relative volatility (stable/stable). The control pool. $2.1B 12m
+# volume. DAI + USDC deliberately chosen over USDC/USDT to avoid Tether's
+# reserve-transparency issues. On-chain token0 = DAI (18dp), token1 = USDC (6dp);
+# framework price is already USDC per DAI, so no inversion.
+DAI_USDC_001 = register_pool(
+    UniswapV3PoolSpec(
+        key="dai_usdc_001",
+        address="0x5777d92f208679DB4b9778590Fa3CAB3aC9e2168",
+        label="DAI/USDC 0.01%",
+        fee_tier=0.0001,
+        decimals0=18,
+        decimals1=6,
+        token0="DAI",
+        token1="USDC",
+        invert_price=False,
+        price_sanity=(0.5, 2.0),
+    )
+)
+
+# Very low relative volatility: wstETH tracks ETH (liquid-staking derivative),
+# so the pair drifts slowly rather than swinging. $5.8B 12m volume -- a deep,
+# economically important pool, not a toy. Numeraire is WETH, so returns for this
+# pool are ETH-denominated, not USD-denominated.
+WSTETH_WETH_001 = register_pool(
+    UniswapV3PoolSpec(
+        key="wsteth_weth_001",
+        address="0x109830a1AAaD605BbF02a9dFA7B0B92EC2FB7dAa",
+        label="wstETH/WETH 0.01%",
+        fee_tier=0.0001,
+        decimals0=18,
+        decimals1=18,
+        token0="wstETH",
+        token1="WETH",
+        invert_price=False,
+        price_sanity=(0.9, 3.0),
+    )
+)
+
+# Moderate volatility, and a genuinely different price process from ETH/USD --
+# tests that any overfitting result is not an ETH artefact. $8.3B 12m volume.
+# Numeraire is WETH, so returns are ETH-denominated.
+WBTC_WETH_005 = register_pool(
+    UniswapV3PoolSpec(
+        key="wbtc_weth_005",
+        address="0x4585FE77225b41b697C938B018E2Ac67Ac5a20c0",
+        label="WBTC/WETH 0.05%",
+        fee_tier=0.0005,
+        decimals0=8,
+        decimals1=18,
+        token0="WBTC",
+        token1="WETH",
+        invert_price=False,
+        price_sanity=(1.0, 200.0),
     )
 )

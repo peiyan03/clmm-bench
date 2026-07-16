@@ -44,6 +44,12 @@ def _dune_runner(argv):
     return dune_main(argv)
 
 
+def _data_runner(argv):
+    from .data.audit import main as data_main
+
+    return data_main(argv)
+
+
 _REGISTRY = {
     "dune": Check(
         "dune",
@@ -53,9 +59,9 @@ _REGISTRY = {
     ),
     "data": Check(
         "data",
-        "integrity audit of fetched Parquet (gaps, dupes, OHLC, nulls)",
-        False,
-        None,
+        "integrity audit of fetched Parquet (prices, gaps, dupes, OHLC, nulls)",
+        True,
+        _data_runner,
     ),
     "config": Check(
         "config",

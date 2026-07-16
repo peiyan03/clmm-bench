@@ -1,12 +1,15 @@
 """Tests for the Dune fetcher's pure helpers (stdlib-only, no network).
 
 Only the network-free logic is covered here: ``iter_months`` (the resumable
-month chunking). The actual Dune execution (``fetch_chunk`` / ``main``) needs a
-live API key and is exercised by ``clmm-check dune``, not by the unit tests.
+month chunking) and ``with_retries`` (the HTTP-429 backoff). The actual Dune
+execution (``fetch_chunk`` / ``main``) needs a live API key and is exercised by
+``clmm-check dune``, not by the unit tests.
 """
 from datetime import date
 
-from clmm_bench.data.clients.dune.fetch import iter_months
+import pytest
+
+from clmm_bench.data.clients.dune.fetch import iter_months, with_retries
 
 
 def test_iter_months_single_partial_month():
@@ -30,3 +33,40 @@ def test_iter_months_covers_window_contiguously():
     # Each chunk's end equals the next chunk's start -> no gaps, no overlaps.
     for (_, _, end), (_, nxt_start, _) in zip(chunks, chunks[1:]):
         assert end == nxt_start
+
+
+# --- with_retries: Dune 429s the status-polling endpoint -----------------------
+
+def test_with_retries_returns_immediately_on_success():
+    calls = []
+    result = with_retries(lambda: calls.append(1) or "ok", base_delay=0)
+    assert result == "ok"
+    assert len(calls) == 1  # no needless retry
+
+
+def test_with_retries_recovers_from_transient_failure():
+    """A month that 429s must be retried, not lost."""
+    calls = []
+
+    def flaky():
+        calls.append(1)
+        if len(calls) < 3:
+            raise ConnectionError("too many 429 error responses")
+        return "recovered"
+
+    # base_delay=0 keeps the test fast; the backoff schedule itself is trivial.
+    assert with_retries(flaky, attempts=5, base_delay=0) == "recovered"
+    assert len(calls) == 3
+
+
+def test_with_retries_reraises_after_exhausting_attempts():
+    """Give up loudly rather than silently writing a partial dataset."""
+    calls = []
+
+    def always_fails():
+        calls.append(1)
+        raise ConnectionError("too many 429 error responses")
+
+    with pytest.raises(ConnectionError):
+        with_retries(always_fails, attempts=3, base_delay=0)
+    assert len(calls) == 3

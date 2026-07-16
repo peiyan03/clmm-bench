@@ -38,6 +38,14 @@ from .activity import (
     capital_efficiency,
 )
 from .risk import volatility, sharpe_ratio, sortino_ratio, max_drawdown
+from .deflated_sharpe import (
+    DSRResult,
+    deflated_sharpe_ratio,
+    expected_max_sharpe,
+    per_observation_sharpe,
+    return_moments,
+)
+from .predictable_loss import predictable_loss, realized_variance
 
 __all__ = [
     # settings / frequency
@@ -66,4 +74,13 @@ __all__ = [
     "sharpe_ratio",
     "sortino_ratio",
     "max_drawdown",
+    # deflated Sharpe (multiple-testing correction)
+    "DSRResult",
+    "deflated_sharpe_ratio",
+    "expected_max_sharpe",
+    "per_observation_sharpe",
+    "return_moments",
+    # predictable loss (Cartea et al. 2024)
+    "predictable_loss",
+    "realized_variance",
 ]
