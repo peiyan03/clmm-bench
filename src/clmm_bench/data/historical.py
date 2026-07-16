@@ -151,6 +151,7 @@ class HistoricalParquetSource(DataSource):
         """Yield validated historical bars as chronological market states."""
         df = self._load()
         volume_field = self._volume_field
+        assert volume_field is not None  # _load() raises if no volume column
         for row in df.itertuples(index=False):
             ts = getattr(row, "ts")
             # Epoch seconds as a float -- stable for ordering and labelling.

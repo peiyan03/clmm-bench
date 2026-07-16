@@ -1,32 +1,12 @@
 """Pre-flight setup check for the CLMM-Bench Dune data pipeline.
 
-This is the ``dune`` check behind the ``clmm-check`` umbrella command (see
-:mod:`clmm_bench.check`). Run it **once after installing**, before fetching any
-data. It verifies your environment and Dune API access step by step, so that if
-something is wrong the cause is obvious here instead of surfacing as a cryptic
-error mid-fetch.
+The ``dune`` check behind the ``clmm-check`` umbrella command (see
+:mod:`clmm_bench.check`). Run once after installing, before fetching: it verifies
+Python version, ``DUNE_API_KEY``, the ``[dune]`` packages, API auth + query
+visibility, and (by default) a tiny live 1-day fetch through the real code path.
+Exit code is 0 only if every check passed, so ``clmm-check && clmm-fetch`` is safe.
 
-What it checks (in order):
-
-1. Python version (>= 3.9).
-2. ``DUNE_API_KEY`` is set in the environment.
-3. The data-pipeline packages are importable (``dune-client``, ``pandas``,
-   ``pyarrow``) -- i.e. you installed the ``[dune]`` extra.
-4. The key authenticates and the saved query is visible (a free metadata read,
-   no credits).
-5. *(default)* A tiny real query execution over a 1-day window through the exact
-   same code path as the fetcher which proves the full fetch works.
-
-Usage
------
-    clmm-check dune          # full check (incl. the live query)
-    clmm-check dune --quick  # skip the live execution (steps 1-4)
-    clmm-check --quick       # same: a leading flag targets the dune check
-    # equivalently: python -m clmm_bench.data.clients.dune.check [--quick]
-
-Exit code is 0 only if every check passed -- so it is safe to gate a fetch on it
-(``clmm-check && clmm-fetch``). A non-zero exit means there is something to fix,
-printed inline.
+Usage and the full step-by-step checklist are documented in ``clients/README.md``.
 """
 
 import argparse
@@ -35,13 +15,17 @@ import sys
 from datetime import date
 
 from ...pools import get_pool
+from .fetch import DEFAULT_QUERY_ID
 
 # A small, definitely-populated historical window for the live execution test.
 # Kept tiny so the check is fast and (on the free engine) costs no credits.
 LIVE_TEST_START = date(2024, 1, 1)
 LIVE_TEST_END = date(2024, 1, 2)
-# Columns the engine relies on; a successful fetch must return at least these.
-EXPECTED_COLUMNS = {"ts", "price_close", "volume_usdc", "liquidity_close"}
+# Columns the engine relies on; a successful fetch must return at least these,
+# plus one volume column (checked separately against the accepted synonyms, since
+# the generalised query emits ``volume_numeraire`` and the legacy one emits
+# ``volume_usdc`` -- see HistoricalParquetSource.VOLUME_FIELDS).
+EXPECTED_COLUMNS = {"ts", "price_close", "liquidity_close"}
 
 
 def _line(step: int, total: int, label: str, ok: bool, detail: str) -> None:
@@ -108,10 +92,12 @@ def check_live(query_id: int) -> tuple[bool, str]:
     except ImportError as exc:
         return False, f"could not import fetch path: {exc}"
 
-    address = get_pool("usdc_weth_005").address
+    from ...historical import HistoricalParquetSource
+
+    pool = get_pool("usdc_weth_005")
     client = DuneClient(os.environ["DUNE_API_KEY"])
     try:
-        df = fetch_chunk(client, query_id, address, LIVE_TEST_START, LIVE_TEST_END,
+        df = fetch_chunk(client, query_id, pool, LIVE_TEST_START, LIVE_TEST_END,
                          "hour", "free")
     except Exception as exc:  # surface the real reason rather than a traceback
         return False, f"execution failed: {type(exc).__name__}: {exc}"
@@ -121,6 +107,9 @@ def check_live(query_id: int) -> tuple[bool, str]:
     missing = EXPECTED_COLUMNS.difference(df.columns)
     if missing:
         return False, f"rows returned but missing columns: {', '.join(sorted(missing))}"
+    if not any(col in df.columns for col in HistoricalParquetSource.VOLUME_FIELDS):
+        fields = " / ".join(HistoricalParquetSource.VOLUME_FIELDS)
+        return False, f"rows returned but no volume column ({fields})"
     return True, f"{len(df)} rows, expected columns present"
 
 
@@ -129,41 +118,46 @@ def main(argv=None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--quick", action="store_true",
                         help="skip the live query execution (run steps 1-4 only)")
-    parser.add_argument("--query-id", type=int, default=7655686,
+    parser.add_argument("--query-id", type=int, default=DEFAULT_QUERY_ID,
                         help="Dune query id to verify (default: %(default)s)")
     args = parser.parse_args(argv)
 
-    total = 4 if args.quick else 5
     print("CLMM-Bench setup check")
     print("======================")
 
-    # Steps 1-3 are local; run them all so the user sees every problem at once.
+    # Local steps: run them all so the user sees every problem at once.
     results = [
         ("Python version", check_python()),
         ("DUNE_API_KEY", check_api_key()),
         ("Required packages", check_packages()),
     ]
+    # Step numbers derive from the local count, so adding/removing a check can't
+    # desync the labels. The auth + live steps follow the local ones.
+    n_local = len(results)
+    step_auth, step_live = n_local + 1, n_local + 2
+    total = n_local + (1 if args.quick else 2)
+
     for i, (label, (ok, detail)) in enumerate(results, start=1):
         _line(i, total, label, ok, detail)
     all_ok = all(ok for _, (ok, _) in results)
 
-    # Steps 4-5 need the local checks to have passed (key + packages).
+    # The auth + live steps need the local checks (key + packages) to have passed.
     if all_ok:
         ok, detail = check_auth(args.query_id)
-        _line(4, total, "Dune API key + query", ok, detail)
+        _line(step_auth, total, "Dune API key + query", ok, detail)
         all_ok = all_ok and ok
         if not args.quick and ok:
             ok, detail = check_live(args.query_id)
-            _line(5, total, "Live query execution", ok, detail)
+            _line(step_live, total, "Live query execution", ok, detail)
             all_ok = all_ok and ok
         elif not args.quick:
-            _line(5, total, "Live query execution", False, "skipped (fix the check above first)")
+            _line(step_live, total, "Live query execution", False, "skipped (fix the check above first)")
             all_ok = False
     else:
         skipped = "skipped (fix the local checks above first)"
-        _line(4, total, "Dune API key + query", False, skipped)
+        _line(step_auth, total, "Dune API key + query", False, skipped)
         if not args.quick:
-            _line(5, total, "Live query execution", False, skipped)
+            _line(step_live, total, "Live query execution", False, skipped)
 
     print()
     if all_ok:

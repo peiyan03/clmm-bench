@@ -39,26 +39,20 @@ class PoolSpec:
     fee_tier:
         Swap fee as a fraction (``0.0005`` for the 0.05% pool).
     decimals0, decimals1:
-        ERC-20 decimals of the pool's two tokens. Used only to derive
-        :attr:`liquidity_scale`, which is symmetric in the two, so their order
-        does not matter.
+        ERC-20 decimals of the pool's two tokens; used to derive
+        :attr:`liquidity_scale`.
     token0, token1:
-        Framework-facing token symbols (numeraire = ``token1``). These follow
-        the *framework* orientation, which may differ from the on-chain token
-        order (see :attr:`invert_price`).
+        Framework-facing token symbols (numeraire = ``token1``), which may differ
+        from the on-chain token order (see :attr:`invert_price`).
     chain:
         Chain the pool is deployed on (default ``"ethereum"``).
     invert_price:
-        Whether the raw on-chain price (token1 per token0) must be inverted to
-        match the framework convention (price of ``token0`` in ``token1``). The
-        ingestion query is responsible for applying this.
+        Whether the raw on-chain price must be inverted to the framework
+        convention (price of ``token0`` in ``token1``); applied by the ingestion
+        query. See the README "Conventions" section.
     price_sanity:
-        Optional ``(low, high)`` plausibility band for ``price`` (numeraire per
-        base). This is **not** a market forecast -- it is a *decimals guard*, and
-        it should be set deliberately wide. A wrong ``decimals0``/``decimals1``
-        or a wrong ``invert_price`` produces a price off by many orders of
-        magnitude, which looks like perfectly plausible data until something
-        checks it. ``clmm-check data`` fails loudly if any bar falls outside.
+        Optional wide ``(low, high)`` decimals-guard band for ``price`` -- not a
+        market forecast. ``clmm-check data`` fails loudly if any bar falls outside.
     """
 
     key: str
@@ -119,20 +113,10 @@ class UniswapV3PoolSpec(PoolSpec):
 
     @property
     def liquidity_scale(self) -> float:
-        """Convert raw Uniswap v3 liquidity into framework liquidity units.
+        """Factor converting raw on-chain v3 liquidity to framework units:
+        ``10 ** (-(decimals0 + decimals1) / 2)`` (``1e-12`` for USDC(6)/WETH(18)).
 
-        Raw v3 liquidity is stored in token-base units, while the framework's
-        simulated position liquidity uses human token units. The conversion uses
-        the geometric mean of the two token decimal scales:
-
-        .. code-block:: text
-
-            liquidity_scale = 10 ** (-(decimals0 + decimals1) / 2)
-            active_liquidity = raw_liquidity * liquidity_scale
-
-        For USDC(6)/WETH(18), this gives ``10 ** -12``. This makes historical
-        pool liquidity comparable with the simulated position liquidity ``L`` in
-        the fee-share calculation.
+        See the README "Liquidity is rescaled" convention for the rationale.
         """
         return 10 ** (-(self.decimals0 + self.decimals1) / 2)
 
@@ -212,9 +196,9 @@ USDC_WETH_030 = register_pool(
 )
 
 # NOTE: the USDC/WETH 1% pool (0x7bea39867e4169dbe237d55c8242a8f2fcdcc387) is
-# deliberately NOT registered: $9.2M 12m volume, four orders of magnitude below
-# the 0.05% pool. It is an effectively dead market and would not support a
-# credible LP backtest.
+# deliberately NOT registered: ~$9M 12m volume (~44 swaps/day), over three orders
+# of magnitude below the 0.05% pool -- too thin for a credible LP backtest, as most
+# hourly bars would carry zero/one swap. Verified 2026-07-16 (stable vs 2026-07-14).
 
 # --- Volatility ladder: different price processes, to test whether the optimal
 # range width is volatility-dependent (Cartea et al. 2024, Predictable Loss).

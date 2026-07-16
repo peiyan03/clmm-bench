@@ -1,41 +1,11 @@
 """Fetch historical Uniswap v3 pool bars from Dune into local Parquet.
 
-This is the *offline ingestion* half of the CLMM-Bench data pipeline. It runs a
-saved, parameterised Dune query (hourly/daily OHLCV + active liquidity) month by
-month, caches each month to Parquet, then merges them into a single file the
-backtest reads via :class:`clmm_bench.data.HistoricalParquetSource`.
+The offline-ingestion half of the pipeline: runs the saved Dune query month by
+month (resumable), caches each month, and merges them into the single file the
+backtest reads via :class:`clmm_bench.data.HistoricalParquetSource`. Pools come
+from the registry in :mod:`clmm_bench.data.pools`.
 
-Pools come from the registry in :mod:`clmm_bench.data.pools`; pick one
-with ``--pool`` and add new ones there.
-
-Why month-by-month
-------------------
-* keeps each Dune execution small and cheap;
-* makes the pull *resumable* -- already-downloaded months are skipped;
-* bounds memory and lets a long pull be interrupted and continued.
-
-Cache once, backtest many times: after this runs, simulations read the local
-Parquet with no API calls and no Dune credits.
-
-Usage
------
-    export DUNE_API_KEY=...            # dune.com -> Settings -> API
-    pip install -e ".[dune]"          # dune-client, pandas, pyarrow
-
-    # default: USDC/WETH 0.05%, hourly, last 3 years
-    clmm-fetch
-    # equivalently: python -m clmm_bench.data.clients.dune.fetch
-
-    # explicit window / granularity
-    clmm-fetch --start 2023-06-01 --end 2026-06-01 --granularity hour
-
-    # re-download a window even if cached
-    clmm-fetch --start 2026-05-01 --end 2026-06-01 --force
-
-Output
-------
-    data/raw/<pool>/<YYYY-MM>_<gran>.parquet   per-month cache (resumable)
-    data/<pool>_<granularity>.parquet          merged file for the backtest
+Usage, output layout, and conventions are documented in ``clients/README.md``.
 """
 
 import argparse
@@ -43,9 +13,14 @@ import os
 import sys
 import time
 from datetime import date
-from pathlib import Path
+from typing import TYPE_CHECKING, Callable, Iterator, Optional, Sequence, Tuple
 
-from ...pools import POOL_REGISTRY, get_pool
+from clmm_bench.data._paths import DATA_DIR, REPO_ROOT as ROOT
+
+from ...pools import POOL_REGISTRY, PoolSpec, get_pool
+
+if TYPE_CHECKING:  # pandas is an optional [dune] dep, imported lazily at runtime
+    import pandas as pd
 
 # Saved Dune query: "CLMM-Bench: generalised Uniswap v3 OHLCV+liquidity (any pool)".
 # Params: pool_address, start_date, end_date, granularity (text);
@@ -58,13 +33,8 @@ from ...pools import POOL_REGISTRY, get_pool
 # (verified 2026-07-14 over 2026-05-01..08: identical OHLC, volume, liquidity).
 DEFAULT_QUERY_ID = 7981577
 
-# Repository root, four levels up from this file:
-#   <root>/src/clmm_bench/data_clients/dune_client/fetch.py
-ROOT = Path(__file__).resolve().parents[4]
-DATA_DIR = ROOT / "data"
 
-
-def iter_months(start: date, end: date):
+def iter_months(start: date, end: date) -> Iterator[Tuple[date, date, date]]:
     """Yield ``(month_key, chunk_start, chunk_end)`` covering ``[start, end)``.
 
     ``month_key`` is the first day of each calendar month (used for the cache
@@ -77,7 +47,8 @@ def iter_months(start: date, end: date):
         cur = nxt
 
 
-def with_retries(call, attempts=5, base_delay=20.0, label=""):
+def with_retries(call: "Callable[[], pd.DataFrame]", attempts: int = 5,
+                 base_delay: float = 20.0, label: str = "") -> "pd.DataFrame":
     """Run ``call()``, retrying with exponential backoff on transient API errors.
 
     Dune rate-limits (HTTP 429) the *status-polling* endpoint, and ``dune-client``
@@ -98,21 +69,18 @@ def with_retries(call, attempts=5, base_delay=20.0, label=""):
                 flush=True,
             )
             time.sleep(delay)
-    raise AssertionError("unreachable")
+    raise RuntimeError("with_retries exhausted without returning or raising")
 
 
-def fetch_chunk(client, query_id, pool, chunk_start, chunk_end, granularity,
-                performance, ping_frequency=5):
-    """Run the Dune query for one [chunk_start, chunk_end) window -> DataFrame.
+def fetch_chunk(client, query_id: int, pool: PoolSpec, chunk_start: date,
+                chunk_end: date, granularity: str, performance: str,
+                ping_frequency: int = 5) -> "pd.DataFrame":
+    """Run the Dune query for one ``[chunk_start, chunk_end)`` window -> DataFrame.
 
-    Decimals and price orientation come from ``pool`` (a
-    :class:`~clmm_bench.data.pools.PoolSpec`), so the same query serves every
-    registered pool.
-
-    ``ping_frequency`` is the status-poll interval in seconds. ``dune-client``
-    defaults to **1s**, which on the free tier burns the requests-per-minute
-    budget and eventually returns HTTP 429; 5s is ample for queries that take
-    tens of seconds.
+    Decimals and price orientation come from ``pool`` (a :class:`PoolSpec`), so the
+    same query serves every registered pool. ``ping_frequency`` is the status-poll
+    interval in seconds, kept above dune-client's 1s default to avoid free-tier
+    HTTP 429s (see the ``--ping-frequency`` help).
     """
     from dune_client.query import QueryBase
     from dune_client.types import QueryParameter
@@ -145,7 +113,7 @@ def fetch_chunk(client, query_id, pool, chunk_start, chunk_end, granularity,
     return df
 
 
-def parse_args(argv=None):
+def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     today = date.today()
     try:
         default_start = today.replace(year=today.year - 3)
@@ -181,7 +149,7 @@ def parse_args(argv=None):
     return p.parse_args(argv)
 
 
-def main(argv=None):
+def main(argv: Optional[Sequence[str]] = None) -> None:
     args = parse_args(argv)
 
     api_key = os.environ.get("DUNE_API_KEY")
@@ -250,10 +218,11 @@ def main(argv=None):
     print(f"  range : {merged['ts'].min()}  ->  {merged['ts'].max()}")
     lo, hi = merged["price_close"].min(), merged["price_close"].max()
     print(f"  price : {lo:,.6g} .. {hi:,.6g} {pool.token1}/{pool.token0}")
+    liquidity_scale = getattr(pool, "liquidity_scale", 1.0)
     print(f"\nBacktest with:\n"
           f"  from clmm_bench import HistoricalParquetSource\n"
           f"  src = HistoricalParquetSource('{merged_path.relative_to(ROOT)}', "
-          f"liquidity_scale={pool.liquidity_scale})")
+          f"liquidity_scale={liquidity_scale})")
 
 
 if __name__ == "__main__":
