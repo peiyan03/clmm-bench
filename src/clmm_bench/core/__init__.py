@@ -1,5 +1,5 @@
 """Core domain objects and Uniswap v3 math -- the stable foundation every other
-layer builds on. See ``core/README.md`` for full details.
+layer builds on.
 
 * :class:`MarketState` (``market.py``) -- immutable per-step market snapshot
   (price, volume, active liquidity) passed from data sources to the engine.
