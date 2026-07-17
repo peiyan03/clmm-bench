@@ -113,6 +113,7 @@ def daily_return_matrix(
     quick: bool = False,
     initial_capital: float = 10_000.0,
     rebalance_cost_pct: float = 0.0005,
+    rebalance_gas_cost: float = 0.0,
 ) -> Tuple[List[List[float]], Tuple[str, ...]]:
     """Return the ``(day x config)`` daily-return matrix for a pool's reset grid.
 
@@ -141,6 +142,7 @@ def daily_return_matrix(
         config_daily_returns(
             source_factory, config, pool,
             initial_capital=initial_capital, rebalance_cost_pct=rebalance_cost_pct,
+            rebalance_gas_cost=rebalance_gas_cost,
         )
         for config in configs
     ]

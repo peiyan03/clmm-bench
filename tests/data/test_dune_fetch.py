@@ -9,7 +9,24 @@ from datetime import date
 
 import pytest
 
+from clmm_bench.data.clients.dune import fetch
 from clmm_bench.data.clients.dune.fetch import iter_months, with_retries
+
+
+# --- ROOT / DATA_DIR anchoring -------------------------------------------------
+# Regression guard: the module once hardcoded ``parents[4]`` for the repo root,
+# which silently broke (pointing at ``src/``) when the package was moved one level
+# deeper. ROOT is now anchored on the pyproject.toml marker.
+
+def test_data_dir_is_repo_root_data():
+    assert fetch.DATA_DIR == fetch.ROOT / "data"
+
+
+def test_root_is_the_repository_root():
+    # The repo root is the nearest ancestor holding pyproject.toml, and the real
+    # data lives directly under it -- not under src/.
+    assert (fetch.ROOT / "pyproject.toml").is_file()
+    assert fetch.ROOT.name != "src"
 
 
 def test_iter_months_single_partial_month():

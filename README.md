@@ -28,19 +28,31 @@ fees per unit of capital but suffer larger impermanent loss.
 
 ## Quick start
 
-Requires Python 3.9+. From the repository root, create an environment and install
-the package in editable mode:
+Requires Python 3.11 or newer. Development and all reported results used CPython
+3.14.2. From the repository root, create an environment and install the package
+in editable mode:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[data,dev]"
 
-# Run tests and the synthetic smoke demo
+# Run tests, then a quick end-to-end smoke of the audit runner
 .venv/bin/python -m pytest
-.venv/bin/python experiments/run_skeleton.py
+.venv/bin/python experiments/run_evaluation.py --quick --pool usdc_weth_005
 
-# Run the full-period historical baseline
+# The simple passive-vs-reset comparison over one pool's history
 .venv/bin/python experiments/run_historical.py
+```
+
+See [`experiments/README.md`](experiments/README.md) for the full audit workflow.
+
+The command above installs current dependencies within the ranges declared in
+`pyproject.toml`. To reproduce the reported results exactly, install the pinned
+environment they were generated on instead:
+
+```bash
+.venv/bin/python -m pip install -r requirements-lock.txt
+.venv/bin/python -m pip install -e . --no-deps
 ```
 
 Example output:
@@ -67,35 +79,32 @@ Reset   (band, width=0.1)
 
 ## Repository layout
 
-The package is organised along the simulation pipeline
-(**data → engine → strategy → metrics → evaluation → reporting**):
+The package is organised in three stages -- **data** (input) → **system**
+(simulate) → **analysis** (measure) -- over a shared **core** kernel:
 
 ```
 src/clmm_bench/          Importable framework package
 ├── __init__.py          Curated public API (stable re-exports)
-├── check.py             clmm-check : project-wide pre-flight / audit dispatcher
-├── core/                Domain objects + v3 math
+├── core/                Shared kernel: domain objects + v3 math
 │   ├── market.py        MarketState passed through the simulation
 │   ├── pool.py          Static pool description
 │   ├── position.py      Concentrated-liquidity position
 │   └── v3_math.py       Uniswap v3 position mathematics
-├── engine/              Event-driven simulation engine
-│   ├── engine.py        SimulationEngine event loop + StepRecord
-│   └── fees.py          Fee-accrual model (the key assumption)
-├── strategies/          Strategy taxonomy (base + baselines)
-│   ├── base.py          Strategy interface
-│   ├── passive.py       Passive (wide, fixed) baseline
-│   └── reset.py         Reset (re-centring) baseline
-├── data/                Data layer
+├── data/                Input: data sources + ingestion
 │   ├── base.py          DataSource interface
-│   ├── synthetic.py     Synthetic GBM source (room for OU / jump regimes)
+│   ├── synthetic.py     Synthetic GBM source
 │   ├── historical.py    HistoricalParquetSource (real on-chain replay)
 │   ├── pools.py         PoolSpec registry (shared pool metadata)
-│   └── clients/         Provider-specific fetchers
-│       └── dune/        Dune fetch (clmm-fetch) + setup check (clmm-check dune)
-├── metrics/             Pure performance-metric functions
-├── evaluation/          RESERVED: regime segmentation, comparison, sensitivity
-└── reporting/           RESERVED: result tables and plots
+│   ├── audit.py         Parquet integrity audit (clmm-check data)
+│   ├── check.py         clmm-check : pre-flight / audit dispatcher
+│   └── clients/dune/    Dune fetch (clmm-fetch) + setup check (clmm-check dune)
+├── system/              Simulate: the CLMM + strategies
+│   ├── engine/          Event-driven engine (SimulationEngine, StepRecord) + fee model
+│   └── strategies/      Strategy taxonomy (base, passive, reset)
+└── analysis/            Measure: turn runs into results
+    ├── metrics/         Pure performance-metric functions
+    ├── evaluation/      Selection, walk-forward, and overfitting diagnostics
+    └── reporting/       Result tables and plots
 experiments/             Runnable synthetic and historical baseline studies
 configs/                 RESERVED: YAML experiment specs
 tests/                   Focused unit and replay tests

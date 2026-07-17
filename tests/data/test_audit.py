@@ -89,6 +89,32 @@ def test_catches_missing_columns():
     assert "liquidity_close" in findings[0].text
 
 
+def test_warns_on_in_band_thin_liquidity_spike():
+    """The D-Q-1 case: an in-band spike in a low-swap hour -> WARN, not FAIL."""
+    import pandas as pd
+
+    n = 30
+    prices = [2000.0] * n
+    prices[15] = 3000.0                       # 50% jump, still inside [100, 20000]
+    swaps = [200] * n
+    swaps[15] = 5                             # low-swap hour -> a thin-liquidity print
+    frame = pd.DataFrame({
+        "ts": pd.date_range("2026-01-01", periods=n, freq="h", tz="UTC"),
+        "price_open": prices,
+        "price_high": [p * 1.001 for p in prices],
+        "price_low": [p * 0.999 for p in prices],
+        "price_close": prices,
+        "volume_numeraire": [100.0] * n,
+        "liquidity_close": [1e21] * n,
+        "swap_count": swaps,
+    })
+
+    findings = audit_frame(frame, get_pool("usdc_weth_005"))
+
+    assert FAIL not in _levels(findings)      # in-band -> not the decimals FAIL
+    assert any(f.level == WARN and "spike" in f.text for f in findings)
+
+
 def test_gaps_are_warned_not_failed():
     """A quiet hour is real market data, not corruption -- warn, never fail."""
     import pandas as pd

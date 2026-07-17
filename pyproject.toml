@@ -7,32 +7,35 @@ name = "clmm-bench"
 version = "0.1.0"
 description = "A reproducible benchmarking framework for Uniswap v3 LP strategies."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 authors = [
     { name = "Peiyan Zou" },
 ]
 dependencies = []
 
+# Lower bounds are the versions the published results were produced on; upper
+# bounds stop a major release silently changing numeric behaviour. For an exact
+# reproduction of the reported results, install from requirements-lock.txt.
 [project.optional-dependencies]
 data = [
-    "pandas>=2.0",
-    "pyarrow>=14.0",
+    "pandas>=3.0,<4",
+    "pyarrow>=24,<25",
 ]
 dune = [
-    "dune-client>=1.7",
-    "pandas>=2.0",
-    "pyarrow>=14.0",
+    "dune-client>=1.11,<2",
+    "pandas>=3.0,<4",
+    "pyarrow>=24,<25",
 ]
 dev = [
-    "pytest>=8.0",
+    "pytest>=9.0,<10",
 ]
 plot = [
-    "matplotlib>=3.7",
+    "matplotlib>=3.11,<4",
 ]
 
 [project.scripts]
 clmm-fetch = "clmm_bench.data.clients.dune.fetch:main"
-clmm-check = "clmm_bench.check:main"
+clmm-check = "clmm_bench.data.check:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from clmm_bench import HistoricalParquetSource, Pool, SyntheticGBMSource
-from clmm_bench.evaluation import (
+from clmm_bench.analysis.evaluation import (
     config_daily_returns,
     daily_returns_from_records,
     evaluate_configs,

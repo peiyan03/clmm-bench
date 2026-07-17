@@ -5,8 +5,8 @@ capital and transaction-cost assumptions, and prints the full metric panel side
 by side. Cleaned files under ``data/clean`` are preferred when present, while the
 raw merged files remain available through ``--data-dir data`` or ``--data``.
 
-The heavy lifting lives in the library: :func:`clmm_bench.evaluation.compare_strategies`
-computes the panel; :func:`clmm_bench.reporting.comparison_table` presents it.
+The heavy lifting lives in the library: :func:`clmm_bench.analysis.evaluation.compare_strategies`
+computes the panel; :func:`clmm_bench.analysis.reporting.comparison_table` presents it.
 
 Run from the repository root::
 
@@ -27,13 +27,11 @@ from clmm_bench import (
     metrics,
 )
 from clmm_bench.data.pools import POOL_REGISTRY, PoolSpec, get_pool
-from clmm_bench.evaluation import StrategyResult, compare_strategies
-from clmm_bench.reporting import comparison_table
+from clmm_bench.data._paths import data_path_for_pool
+from clmm_bench.analysis.evaluation import StrategyResult, compare_strategies
+from clmm_bench.analysis.reporting import comparison_table
 
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = REPOSITORY_ROOT / "data"
-CLEAN_DATA_DIR = DATA_DIR / "clean"
 DEFAULT_POOL = "usdc_weth_005"
 DEFAULT_GRANULARITY = "hour"
 
@@ -43,24 +41,6 @@ STRATEGIES: Sequence[Tuple[str, Callable[[], Strategy]]] = (
     ("Passive narrow (width=0.1)", lambda: PassiveStrategy(width=0.1)),
     ("Reset narrow (width=0.1)", lambda: ResetStrategy(width=0.1)),
 )
-
-
-def default_data_dir() -> Path:
-    """Prefer cleaned analysis files when the clean directory has data."""
-    if CLEAN_DATA_DIR.is_dir() and any(CLEAN_DATA_DIR.glob("*.parquet")):
-        return CLEAN_DATA_DIR
-    return DATA_DIR
-
-
-def data_path_for_pool(
-    pool_key: str = DEFAULT_POOL,
-    granularity: str = DEFAULT_GRANULARITY,
-    data_dir: Optional[Path] = None,
-) -> Path:
-    """Return the expected Parquet path for a registered pool."""
-    get_pool(pool_key)
-    base = default_data_dir() if data_dir is None else Path(data_dir)
-    return base / "{}_{}.parquet".format(pool_key, granularity)
 
 
 def run_benchmark(
@@ -94,10 +74,7 @@ def run_benchmark(
             end=end,
         )
 
-    try:
-        periods_per_year = metrics.periods_per_year_from_dataset(data_path.name)
-    except ValueError:
-        periods_per_year = metrics.HOURLY_PERIODS_PER_YEAR
+    periods_per_year = metrics.periods_per_year_for_dataset(data_path.name)
 
     return compare_strategies(
         source_factory,

@@ -19,7 +19,6 @@ same footing. Run from the repository root::
 
 import argparse
 import csv
-import importlib.util
 import json
 import math
 from dataclasses import dataclass
@@ -28,25 +27,21 @@ from pathlib import Path
 from typing import List, Optional, Sequence
 
 from clmm_bench.data.pools import POOL_REGISTRY
-from clmm_bench.metrics import deflated_sharpe_ratio, per_observation_sharpe
-from clmm_bench.metrics.deflated_sharpe import (
-    DSRResult,
-    _variance,
-    expected_max_sharpe,
-    return_moments,
+from clmm_bench.data._paths import REPO_ROOT, default_data_dir
+from clmm_bench.analysis.metrics import deflated_sharpe_ratio, pearson, per_observation_sharpe
+from clmm_bench.analysis.metrics.deflated_sharpe import DSRResult
+from clmm_bench.analysis.evaluation import (
+    MAIN_STUDY_POOLS,
+    STUDY_END,
+    STUDY_START,
+    daily_return_matrix,
 )
-
-# Reuse the PBO runner's data-loading + daily matrix rather than duplicate it.
-_RUN_PBO_PATH = Path(__file__).resolve().parent / "run_pbo.py"
-_SPEC = importlib.util.spec_from_file_location("run_pbo", _RUN_PBO_PATH)
-run_pbo = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(run_pbo)
+from clmm_bench.analysis.evaluation.capital import add_capital_args, resolver_from_args
 
 DAYS_PER_YEAR = 365.0
-MAIN_STUDY_POOLS = run_pbo.MAIN_STUDY_POOLS
-DEFAULT_START = run_pbo.DEFAULT_START
-DEFAULT_END = run_pbo.DEFAULT_END
-RESULTS_DIR = run_pbo.REPOSITORY_ROOT / "experiments" / "results" / "dsr"
+DEFAULT_START = STUDY_START
+DEFAULT_END = STUDY_END
+RESULTS_DIR = REPO_ROOT / "experiments" / "results" / "dsr"
 
 
 @dataclass(frozen=True)
@@ -78,19 +73,6 @@ def _cumulative_return(daily: Sequence[float]) -> float:
     return growth - 1.0
 
 
-def _pearson(xs: Sequence[float], ys: Sequence[float]) -> float:
-    n = len(xs)
-    if n < 2:
-        return 0.0
-    mx = sum(xs) / n
-    my = sum(ys) / n
-    sx = sum((x - mx) ** 2 for x in xs)
-    sy = sum((y - my) ** 2 for y in ys)
-    if sx == 0.0 or sy == 0.0:
-        return 0.0
-    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (sx * sy) ** 0.5
-
-
 def effective_n(series: Sequence[Sequence[float]]) -> float:
     """Effective independent trial count from the configs' mean pairwise correlation.
 
@@ -101,7 +83,7 @@ def effective_n(series: Sequence[Sequence[float]]) -> float:
     if n < 2:
         return float(n)
     corrs = [
-        _pearson(series[i], series[j])
+        pearson(series[i], series[j])
         for i in range(n) for j in range(i + 1, n)
     ]
     rho_bar = max(0.0, sum(corrs) / len(corrs)) if corrs else 0.0
@@ -128,11 +110,15 @@ def run_pool_dsr(
     data_dir: Optional[Path] = None,
     granularity: str = "hour",
     quick: bool = False,
+    initial_capital: float = 10_000.0,
+    rebalance_gas_cost: float = 0.0,
 ) -> PoolDSR:
     """Compute the Deflated Sharpe Ratio for one pool's max-Sharpe config."""
-    matrix, names = run_pbo.daily_return_matrix(
+    matrix, names = daily_return_matrix(
         pool_key, start=start, end=end, data_dir=data_dir,
         granularity=granularity, quick=quick,
+        initial_capital=initial_capital,
+        rebalance_gas_cost=rebalance_gas_cost,
     )
     n_configs = len(names)
     series = [[matrix[t][n] for t in range(len(matrix))] for n in range(n_configs)]
@@ -205,6 +191,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--start", default=DEFAULT_START)
     parser.add_argument("--end", default=DEFAULT_END)
     parser.add_argument("--quick", action="store_true")
+    add_capital_args(parser)
     parser.add_argument("--output-dir", type=Path)
     return parser
 
@@ -213,19 +200,27 @@ def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     pools = tuple(args.pool) if args.pool else MAIN_STUDY_POOLS
-    data_dir = args.data_dir or run_pbo.default_data_dir()
+    data_dir = args.data_dir or default_data_dir()
     output_dir = args.output_dir or (RESULTS_DIR / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
 
     print("CLMM-Bench Deflated Sharpe Ratio", flush=True)
     print("results: {}\npools: {}\n".format(output_dir, len(pools)), flush=True)
 
+    resolver = resolver_from_args(args, data_dir)
+    per_pool_capital = []
     rows: List[PoolDSR] = []
     try:
         for index, pool_key in enumerate(pools, start=1):
             print("[{}/{}] {} ...".format(index, len(pools), pool_key), flush=True)
+            cap = resolver.resolve(pool_key)
+            per_pool_capital.append(cap.as_config())
+            print("  capital={:.6g} {}  gas={:.6g} {}".format(
+                cap.initial_capital, cap.numeraire, cap.rebalance_gas_cost, cap.numeraire), flush=True)
             row = run_pool_dsr(
                 pool_key, start=args.start, end=args.end,
                 data_dir=data_dir, granularity=args.granularity, quick=args.quick,
+                initial_capital=cap.initial_capital,
+                rebalance_gas_cost=cap.rebalance_gas_cost,
             )
             rows.append(row)
             print("  winner={}  SR(ann,naive)={:+.4f}  AC1={:+.3f}  DSR={:.4f}  "
@@ -239,6 +234,9 @@ def main(argv=None) -> int:
     config = {
         "pools": list(pools), "data_dir": str(data_dir), "granularity": args.granularity,
         "start": args.start, "end": args.end, "quick": args.quick, "observation": "daily",
+        "capital_usd": args.capital_usd, "gas_frac": args.gas_frac,
+        "capital_override": args.capital, "gas_override": args.rebalance_gas_cost,
+        "per_pool_capital": per_pool_capital,
     }
     write_outputs(rows, output_dir, config)
     print("\nsaved artifacts: {}".format(output_dir), flush=True)

@@ -39,7 +39,7 @@ def test_run_pool_dsr_selects_winner_and_reports_dsr(tmp_path):
         data_dir=tmp_path, quick=True,
     )
 
-    from clmm_bench.evaluation import default_reset_grid
+    from clmm_bench.analysis.evaluation import default_reset_grid
     names = {c.name for c in default_reset_grid(quick=True)}
     assert row.selected_config in names
     assert row.result.n_trials == len(names)

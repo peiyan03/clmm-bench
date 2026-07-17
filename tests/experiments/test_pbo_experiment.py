@@ -45,7 +45,7 @@ def test_daily_return_matrix_is_row_aligned(tmp_path):
         data_dir=tmp_path, quick=True,
     )
 
-    from clmm_bench.evaluation import default_reset_grid
+    from clmm_bench.analysis.evaluation import default_reset_grid
     assert len(names) == len(default_reset_grid(quick=True))
     assert all(len(row) == len(names) for row in matrix)
     assert len(matrix) == 31            # Jan 1..Jan 31 inclusive

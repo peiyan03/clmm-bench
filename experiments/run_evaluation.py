@@ -16,11 +16,16 @@ from typing import Callable, Mapping, Optional, Sequence
 
 from clmm_bench import HistoricalParquetSource, metrics
 from clmm_bench.data.pools import POOL_REGISTRY, get_pool
-from clmm_bench.evaluation import (
+from clmm_bench.data._paths import REPO_ROOT, default_data_dir, data_path_for_pool
+from clmm_bench.analysis.evaluation import (
     DEFAULT_RESET_THRESHOLDS,
     DEFAULT_RESET_WIDTHS,
+    MAIN_STUDY_POOLS,
     QUICK_RESET_THRESHOLDS,
     QUICK_RESET_WIDTHS,
+    SPARSE_POOL,
+    STUDY_END,
+    STUDY_START,
     ScoredConfigResult,
     StrategyConfig,
     default_reset_grid,
@@ -29,23 +34,13 @@ from clmm_bench.evaluation import (
     select_best,
     snap_to_month_start,
 )
+from clmm_bench.analysis.evaluation.capital import add_capital_args, resolver_from_args
 
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = REPOSITORY_ROOT / "data"
-CLEAN_DATA_DIR = DATA_DIR / "clean"
-RESULTS_DIR = REPOSITORY_ROOT / "experiments" / "results" / "evaluation"
+RESULTS_DIR = REPO_ROOT / "experiments" / "results" / "evaluation"
 DEFAULT_GRANULARITY = "hour"
-MAIN_STUDY_POOLS = (
-    "dai_usdc_001",
-    "usdc_weth_005",
-    "usdc_weth_030",
-    "wbtc_weth_005",
-    "wsteth_weth_001",
-)
-SPARSE_POOL = "usdc_weth_001"
-DEFAULT_START = "2023-07-01T00:00:00Z"
-DEFAULT_END = "2026-06-01T00:00:00Z"
+DEFAULT_START = STUDY_START
+DEFAULT_END = STUDY_END
 # Grid constants live in the library so the PBO runner searches the same sweep.
 NORMAL_WIDTHS = DEFAULT_RESET_WIDTHS
 NORMAL_THRESHOLDS = DEFAULT_RESET_THRESHOLDS
@@ -121,24 +116,6 @@ class PoolEvaluationSummary:
     avg_max_drawdown: float
 
 
-def default_data_dir() -> Path:
-    """Prefer cleaned analysis files when available."""
-    if CLEAN_DATA_DIR.is_dir() and any(CLEAN_DATA_DIR.glob("*.parquet")):
-        return CLEAN_DATA_DIR
-    return DATA_DIR
-
-
-def data_path_for_pool(
-    pool_key: str,
-    granularity: str = DEFAULT_GRANULARITY,
-    data_dir: Optional[Path] = None,
-) -> Path:
-    """Return the expected local Parquet path for ``pool_key``."""
-    get_pool(pool_key)
-    base = default_data_dir() if data_dir is None else Path(data_dir)
-    return base / "{}_{}.parquet".format(pool_key, granularity)
-
-
 def build_grid(quick: bool = False) -> tuple[StrategyConfig, ...]:
     """Return the configured reset-strategy grid (shared canonical sweep)."""
     return default_reset_grid(quick)
@@ -163,6 +140,7 @@ def run_pool_evaluation(
     step_months: int = 1,
     initial_capital: float = 10_000.0,
     rebalance_cost_pct: float = 0.0005,
+    rebalance_gas_cost: float = 0.0,
     objective: str = "total_return",
     quick: bool = False,
     progress: Optional[Callable[[str], None]] = None,
@@ -175,7 +153,7 @@ def run_pool_evaluation(
 
     configs = build_grid(quick)
     folds = make_walk_forward_folds(start, end, train_months, test_months, step_months)
-    periods_per_year = _periods_per_year(data_path.name)
+    periods_per_year = metrics.periods_per_year_for_dataset(data_path.name)
     _emit(progress, "  full-sample grid: {} configs...".format(len(configs)))
 
     # Only the hourly cadence gets the D-018 quiet-hour reindex. Expanding a
@@ -198,6 +176,7 @@ def run_pool_evaluation(
         pool_spec.to_pool(),
         initial_capital=initial_capital,
         rebalance_cost_pct=rebalance_cost_pct,
+        rebalance_gas_cost=rebalance_gas_cost,
         periods_per_year=periods_per_year,
     )
     full_best = select_best(full_results, objective=objective)
@@ -225,6 +204,7 @@ def run_pool_evaluation(
             pool_spec.to_pool(),
             initial_capital=initial_capital,
             rebalance_cost_pct=rebalance_cost_pct,
+            rebalance_gas_cost=rebalance_gas_cost,
             periods_per_year=periods_per_year,
         )
         selected_train = select_best(train_results, objective, True)
@@ -234,6 +214,7 @@ def run_pool_evaluation(
             pool_spec.to_pool(),
             initial_capital=initial_capital,
             rebalance_cost_pct=rebalance_cost_pct,
+            rebalance_gas_cost=rebalance_gas_cost,
             periods_per_year=periods_per_year,
         )
         train_by_config = {row.config.name: row for row in train_results}
@@ -438,8 +419,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--train-months", type=int)
     parser.add_argument("--test-months", type=int)
     parser.add_argument("--step-months", type=int)
-    parser.add_argument("--capital", type=float, default=10_000.0)
-    parser.add_argument("--rebalance-cost-pct", type=float, default=0.0005)
+    parser.add_argument("--rebalance-cost-pct", type=float, default=0.0005,
+                        help="swap cost per rebalance, fraction of swapped value")
+    add_capital_args(parser)
     parser.add_argument("--objective", default="total_return")
     parser.add_argument("--output-dir", type=Path,
                         help="directory for CSV/JSON/Markdown outputs; "
@@ -482,10 +464,16 @@ def main(argv=None) -> int:
     def progress(message: str) -> None:
         print(message, flush=True)
 
+    resolver = resolver_from_args(args, data_dir)
+    per_pool_capital = []
     try:
         summaries = []
         for index, pool in enumerate(pools, start=1):
             print("[{}/{}] {}".format(index, len(pools), pool), flush=True)
+            cap = resolver.resolve(pool)
+            per_pool_capital.append(cap.as_config())
+            print("  capital={:.6g} {}  gas={:.6g} {}".format(
+                cap.initial_capital, cap.numeraire, cap.rebalance_gas_cost, cap.numeraire), flush=True)
             summary = run_pool_evaluation(
                 pool,
                 data_dir=data_dir,
@@ -495,8 +483,9 @@ def main(argv=None) -> int:
                 train_months=train_months,
                 test_months=test_months,
                 step_months=step_months,
-                initial_capital=args.capital,
+                initial_capital=cap.initial_capital,
                 rebalance_cost_pct=args.rebalance_cost_pct,
+                rebalance_gas_cost=cap.rebalance_gas_cost,
                 objective=args.objective,
                 quick=args.quick,
                 progress=progress,
@@ -523,7 +512,11 @@ def main(argv=None) -> int:
         "train_months": train_months,
         "test_months": test_months,
         "step_months": step_months,
-        "capital": args.capital,
+        "capital_usd": args.capital_usd,
+        "gas_frac": args.gas_frac,
+        "capital_override": args.capital,
+        "gas_override": args.rebalance_gas_cost,
+        "per_pool_capital": per_pool_capital,
         "rebalance_cost_pct": args.rebalance_cost_pct,
         "objective": args.objective,
         "quick": args.quick,
@@ -554,13 +547,6 @@ def _result_for_config(
         if row.config.name == config.name:
             return row
     raise ValueError("baseline config was not evaluated: {}".format(config.name))
-
-
-def _periods_per_year(dataset_name: str) -> float:
-    try:
-        return metrics.periods_per_year_from_dataset(dataset_name)
-    except ValueError:
-        return metrics.HOURLY_PERIODS_PER_YEAR
 
 
 def _fmt(value: float) -> str:

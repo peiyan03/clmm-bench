@@ -21,7 +21,6 @@ Run from the repository root::
 
 import argparse
 import csv
-import importlib.util
 import json
 import math
 import random
@@ -37,19 +36,22 @@ PERMUTATIONS = 5000
 
 from clmm_bench import HistoricalParquetSource, SimulationEngine
 from clmm_bench.data.pools import POOL_REGISTRY, get_pool
-from clmm_bench.evaluation import default_reset_grid, evaluate_configs, select_best
-from clmm_bench.evaluation.regimes import classify_regimes
-from clmm_bench.metrics import pnl_decomposition, predictable_loss, realized_variance
+from clmm_bench.data._paths import REPO_ROOT, default_data_dir, data_path_for_pool
+from clmm_bench.analysis.evaluation import (
+    MAIN_STUDY_POOLS,
+    STUDY_END,
+    STUDY_START,
+    default_reset_grid,
+    evaluate_configs,
+    select_best,
+)
+from clmm_bench.analysis.evaluation.capital import add_capital_args, resolver_from_args
+from clmm_bench.analysis.evaluation.regimes import classify_regimes
+from clmm_bench.analysis.metrics import pearson, pnl_decomposition, predictable_loss, realized_variance
 
-_RUN_PBO_PATH = Path(__file__).resolve().parent / "run_pbo.py"
-_SPEC = importlib.util.spec_from_file_location("run_pbo", _RUN_PBO_PATH)
-run_pbo = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(run_pbo)
-
-MAIN_STUDY_POOLS = run_pbo.MAIN_STUDY_POOLS
-DEFAULT_START = run_pbo.DEFAULT_START
-DEFAULT_END = run_pbo.DEFAULT_END
-RESULTS_DIR = run_pbo.REPOSITORY_ROOT / "experiments" / "results" / "regime_pl"
+DEFAULT_START = STUDY_START
+DEFAULT_END = STUDY_END
+RESULTS_DIR = REPO_ROOT / "experiments" / "results" / "regime_pl"
 
 
 @dataclass(frozen=True)
@@ -73,17 +75,6 @@ def _iso(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _pearson(xs: Sequence[float], ys: Sequence[float]) -> float:
-    if len(xs) < 2:
-        return 0.0
-    mx, my = mean(xs), mean(ys)
-    sx = sum((x - mx) ** 2 for x in xs)
-    sy = sum((y - my) ** 2 for y in ys)
-    if sx == 0.0 or sy == 0.0:
-        return 0.0
-    return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / (sx * sy) ** 0.5
-
-
 def _corr_pvalue(r: float, n: int) -> float:
     """Two-sided p-value for a Pearson r via the Fisher z-transform."""
     if n < 4 or abs(r) >= 1.0:
@@ -99,8 +90,10 @@ def _partial_correlation(x: Sequence[float], y: Sequence[float], z: Sequence[flo
     realised-variance factor -- i.e. whether the ``1/width`` weighting adds signal
     rather than PL and divergence both trivially tracking the same variance.
     """
-    rxy, rxz, ryz = _pearson(x, y), _pearson(x, z), _pearson(y, z)
-    denom = math.sqrt((1.0 - rxz ** 2) * (1.0 - ryz ** 2))
+    rxy, rxz, ryz = pearson(x, y), pearson(x, z), pearson(y, z)
+    # Clamp at 0: near-perfect collinearity makes (1 - r^2) a tiny negative under
+    # float rounding, which would make the sqrt raise. denom == 0 -> undefined -> 0.
+    denom = math.sqrt(max(0.0, (1.0 - rxz ** 2) * (1.0 - ryz ** 2)))
     if denom == 0.0:
         return 0.0
     return (rxy - rxz * ryz) / denom
@@ -145,10 +138,11 @@ def analyse_pool(
     quick: bool = False,
     initial_capital: float = 10_000.0,
     rebalance_cost_pct: float = 0.0005,
+    rebalance_gas_cost: float = 0.0,
 ) -> List[WindowRow]:
     """Per regime window: optimal width, predicted PL, and realised divergence."""
     pool_spec = get_pool(pool_key)
-    data_path = run_pbo.data_path_for_pool(pool_key, granularity, data_dir)
+    data_path = data_path_for_pool(pool_key, granularity, data_dir)
     if not data_path.is_file():
         raise FileNotFoundError(data_path)
     liquidity_scale = getattr(pool_spec, "liquidity_scale", 1.0)
@@ -173,6 +167,7 @@ def analyse_pool(
         results = evaluate_configs(
             window_source, configs, pool,
             initial_capital=initial_capital, rebalance_cost_pct=rebalance_cost_pct,
+            rebalance_gas_cost=rebalance_gas_cost,
         )
         best = select_best(results, objective="total_return")
         optimal_width = float(best.config.params["width"])
@@ -181,6 +176,7 @@ def analyse_pool(
         records = SimulationEngine(
             window_source(), best.config.make_strategy(), pool,
             initial_capital=initial_capital, rebalance_cost_pct=rebalance_cost_pct,
+            rebalance_gas_cost=rebalance_gas_cost,
         ).run()
         rows.append(WindowRow(
             pool_key=pool_key,
@@ -207,7 +203,7 @@ def summarise(rows: Sequence[WindowRow]) -> List[dict]:
     for pool_key, pool_rows in by_pool.items():
         pl = [r.predicted_pl for r in pool_rows]
         div = [r.divergence_loss for r in pool_rows]
-        corr = _pearson(pl, div)
+        corr = pearson(pl, div)
         by_label: dict = {}
         for row in pool_rows:
             by_label.setdefault(row.label, []).append(row)
@@ -244,8 +240,8 @@ def pool_significance(rows: Sequence[WindowRow]) -> List[dict]:
         w_fin = [widths[i] for i in finite]
         lrv_fin = [log_rv[i] for i in finite]
 
-        pl_div_r = _pearson(pl, div)
-        width_lrv_r = _pearson(w_fin, lrv_fin) if len(finite) >= 2 else 0.0
+        pl_div_r = pearson(pl, div)
+        width_lrv_r = pearson(w_fin, lrv_fin) if len(finite) >= 2 else 0.0
         out.append({
             "pool": pool_key,
             "n_windows": n,
@@ -307,6 +303,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--end", default=DEFAULT_END)
     parser.add_argument("--frequency", default="month", choices=["month", "quarter"])
     parser.add_argument("--quick", action="store_true")
+    add_capital_args(parser)
     parser.add_argument("--output-dir", type=Path)
     return parser
 
@@ -315,19 +312,27 @@ def main(argv=None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     pools = tuple(args.pool) if args.pool else MAIN_STUDY_POOLS
-    data_dir = args.data_dir or run_pbo.default_data_dir()
+    data_dir = args.data_dir or default_data_dir()
     output_dir = args.output_dir or (RESULTS_DIR / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
 
     print("CLMM-Bench regime-conditioned optimal width + Predictable Loss", flush=True)
     print("results: {}\npools: {}  window: {}\n".format(output_dir, len(pools), args.frequency), flush=True)
 
+    resolver = resolver_from_args(args, data_dir)
+    per_pool_capital = []
     all_rows: List[WindowRow] = []
     try:
         for index, pool_key in enumerate(pools, start=1):
             print("[{}/{}] {} ...".format(index, len(pools), pool_key), flush=True)
+            cap = resolver.resolve(pool_key)
+            per_pool_capital.append(cap.as_config())
+            print("  capital={:.6g} {}  gas={:.6g} {}".format(
+                cap.initial_capital, cap.numeraire, cap.rebalance_gas_cost, cap.numeraire), flush=True)
             rows = analyse_pool(
                 pool_key, start=args.start, end=args.end, data_dir=data_dir,
                 granularity=args.granularity, frequency=args.frequency, quick=args.quick,
+                initial_capital=cap.initial_capital,
+                rebalance_gas_cost=cap.rebalance_gas_cost,
             )
             all_rows.extend(rows)
             widths_by_label = {}
@@ -350,6 +355,9 @@ def main(argv=None) -> int:
     config = {
         "pools": list(pools), "data_dir": str(data_dir), "granularity": args.granularity,
         "start": args.start, "end": args.end, "frequency": args.frequency, "quick": args.quick,
+        "capital_usd": args.capital_usd, "gas_frac": args.gas_frac,
+        "capital_override": args.capital, "gas_override": args.rebalance_gas_cost,
+        "per_pool_capital": per_pool_capital,
     }
     write_outputs(all_rows, output_dir, config)
     print("\nsaved artifacts: {}".format(output_dir), flush=True)

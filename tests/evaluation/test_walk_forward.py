@@ -5,7 +5,7 @@ from typing import Iterable, Iterator
 import pytest
 
 from clmm_bench import DataSource, MarketState, Pool
-from clmm_bench.evaluation import make_walk_forward_folds, reset_strategy_grid, walk_forward_select
+from clmm_bench.analysis.evaluation import make_walk_forward_folds, reset_strategy_grid, walk_forward_select
 
 
 class ListSource(DataSource):

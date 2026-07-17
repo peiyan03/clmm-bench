@@ -40,28 +40,25 @@ import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import List, Optional, Sequence, Tuple
+from typing import List, Optional, Sequence
 
-from clmm_bench import HistoricalParquetSource
-from clmm_bench.data.pools import POOL_REGISTRY, get_pool
-from clmm_bench.evaluation import config_daily_returns, default_reset_grid, pbo
-from clmm_bench.evaluation.cscv import PBOResult
-
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = REPOSITORY_ROOT / "data"
-CLEAN_DATA_DIR = DATA_DIR / "clean"
-RESULTS_DIR = REPOSITORY_ROOT / "experiments" / "results" / "pbo"
-DEFAULT_GRANULARITY = "hour"
-MAIN_STUDY_POOLS = (
-    "dai_usdc_001",
-    "usdc_weth_005",
-    "usdc_weth_030",
-    "wbtc_weth_005",
-    "wsteth_weth_001",
+from clmm_bench.data.pools import POOL_REGISTRY
+from clmm_bench.data._paths import REPO_ROOT, default_data_dir
+from clmm_bench.analysis.evaluation import (
+    MAIN_STUDY_POOLS,
+    STUDY_END,
+    STUDY_START,
+    daily_return_matrix,
+    pbo,
 )
-DEFAULT_START = "2023-07-01T00:00:00Z"
-DEFAULT_END = "2026-06-01T00:00:00Z"
+from clmm_bench.analysis.evaluation.capital import add_capital_args, resolver_from_args
+from clmm_bench.analysis.evaluation.cscv import PBOResult
+
+
+RESULTS_DIR = REPO_ROOT / "experiments" / "results" / "pbo"
+DEFAULT_GRANULARITY = "hour"
+DEFAULT_START = STUDY_START
+DEFAULT_END = STUDY_END
 
 
 @dataclass(frozen=True)
@@ -75,68 +72,6 @@ class PoolPBO:
     pbo_mean: PBOResult
     pbo_sharpe: PBOResult
     pbo_sharpe_neutral: PBOResult
-
-
-def default_data_dir() -> Path:
-    """Prefer cleaned analysis files when available (mirrors run_evaluation)."""
-    if CLEAN_DATA_DIR.is_dir() and any(CLEAN_DATA_DIR.glob("*.parquet")):
-        return CLEAN_DATA_DIR
-    return DATA_DIR
-
-
-def data_path_for_pool(pool_key: str, granularity: str, data_dir: Optional[Path]) -> Path:
-    """Return the expected local Parquet path for ``pool_key``."""
-    get_pool(pool_key)
-    base = default_data_dir() if data_dir is None else Path(data_dir)
-    return base / "{}_{}.parquet".format(pool_key, granularity)
-
-
-def daily_return_matrix(
-    pool_key: str,
-    start: str = DEFAULT_START,
-    end: str = DEFAULT_END,
-    data_dir: Optional[Path] = None,
-    granularity: str = DEFAULT_GRANULARITY,
-    quick: bool = False,
-    initial_capital: float = 10_000.0,
-    rebalance_cost_pct: float = 0.0005,
-) -> Tuple[List[List[float]], Tuple[str, ...]]:
-    """Return the ``(day x config)`` daily-return matrix and the config names.
-
-    Every config runs on the same bars, so their daily series share calendar days
-    and are row-aligned.
-    """
-    pool_spec = get_pool(pool_key)
-    data_path = data_path_for_pool(pool_key, granularity, data_dir)
-    if not data_path.is_file():
-        raise FileNotFoundError(data_path)
-    configs = default_reset_grid(quick)
-    config_names = tuple(config.name for config in configs)
-    liquidity_scale = getattr(pool_spec, "liquidity_scale", 1.0)
-    reindex = "hour" if granularity == "hour" else None
-    pool = pool_spec.to_pool()
-
-    def source_factory():
-        return HistoricalParquetSource(
-            str(data_path), liquidity_scale=liquidity_scale,
-            start=start, end=end, reindex=reindex,
-        )
-
-    series = [
-        config_daily_returns(
-            source_factory, config, pool,
-            initial_capital=initial_capital, rebalance_cost_pct=rebalance_cost_pct,
-        )
-        for config in configs
-    ]
-    lengths = {len(s) for s in series}
-    if len(lengths) != 1:
-        raise ValueError("configs produced misaligned daily series: lengths {}".format(sorted(lengths)))
-    n_days = lengths.pop()
-    if n_days == 0:
-        raise ValueError("no daily observations in [{}, {})".format(start, end))
-    matrix = [[series[n][t] for n in range(len(series))] for t in range(n_days)]
-    return matrix, config_names
 
 
 def market_neutral(matrix: Sequence[Sequence[float]]) -> List[List[float]]:
@@ -156,11 +91,15 @@ def run_pool_pbo(
     data_dir: Optional[Path] = None,
     granularity: str = DEFAULT_GRANULARITY,
     quick: bool = False,
+    initial_capital: float = 10_000.0,
+    rebalance_gas_cost: float = 0.0,
 ) -> PoolPBO:
     """Compute the mean, Sharpe, and market-neutral Sharpe CSCV for one pool."""
     matrix, config_names = daily_return_matrix(
         pool_key, start=start, end=end, data_dir=data_dir,
         granularity=granularity, quick=quick,
+        initial_capital=initial_capital,
+        rebalance_gas_cost=rebalance_gas_cost,
     )
     if n_splits > len(matrix):
         raise ValueError(
@@ -232,6 +171,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="number of CSCV blocks S, even (default: 16)")
     parser.add_argument("--quick", action="store_true",
                         help="use the small 4-config grid for a fast smoke run")
+    add_capital_args(parser)
     parser.add_argument("--output-dir", type=Path,
                         help="directory for pbo.csv + logits; default: results/pbo/<utc stamp>")
     return parser
@@ -249,13 +189,21 @@ def main(argv=None) -> int:
     print("pools: {}  n_splits: {}".format(len(pools), args.n_splits), flush=True)
     print("", flush=True)
 
+    resolver = resolver_from_args(args, data_dir)
+    per_pool_capital = []
     rows: List[PoolPBO] = []
     try:
         for index, pool_key in enumerate(pools, start=1):
             print("[{}/{}] {} ...".format(index, len(pools), pool_key), flush=True)
+            cap = resolver.resolve(pool_key)
+            per_pool_capital.append(cap.as_config())
+            print("  capital={:.6g} {}  gas={:.6g} {}".format(
+                cap.initial_capital, cap.numeraire, cap.rebalance_gas_cost, cap.numeraire), flush=True)
             row = run_pool_pbo(
                 pool_key, start=args.start, end=args.end, n_splits=args.n_splits,
                 data_dir=data_dir, granularity=args.granularity, quick=args.quick,
+                initial_capital=cap.initial_capital,
+                rebalance_gas_cost=cap.rebalance_gas_cost,
             )
             rows.append(row)
             print("  n_obs={}  PBO(mean)={:.4f}  PBO(sharpe)={:.4f}  "
@@ -269,6 +217,9 @@ def main(argv=None) -> int:
         "pools": list(pools), "data_dir": str(data_dir), "granularity": args.granularity,
         "start": args.start, "end": args.end, "n_splits": args.n_splits,
         "quick": args.quick, "observation": "daily", "primary_statistic": "mean",
+        "capital_usd": args.capital_usd, "gas_frac": args.gas_frac,
+        "capital_override": args.capital, "gas_override": args.rebalance_gas_cost,
+        "per_pool_capital": per_pool_capital,
     }
     write_outputs(rows, output_dir, config)
     print("\nsaved artifacts: {}".format(output_dir), flush=True)

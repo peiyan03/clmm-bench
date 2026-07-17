@@ -16,14 +16,14 @@ def _state(price: float) -> MarketState:
 def test_initial_range_is_symmetric_band_around_first_price():
     strat = PassiveStrategy(width=0.5)
     lower, upper = strat.initial_range(_state(2_000.0))
-    assert lower == pytest.approx(1_000.0)  # 2000 * (1 - 0.5)
-    assert upper == pytest.approx(3_000.0)  # 2000 * (1 + 0.5)
+    assert lower == pytest.approx(2_000.0 / 1.5)  # ratio-symmetric: 2000 / (1 + 0.5)
+    assert upper == pytest.approx(2_000.0 * 1.5)  # 2000 * (1 + 0.5)
 
 
 def test_initial_range_respects_width():
     lower, upper = PassiveStrategy(width=0.1).initial_range(_state(2_000.0))
-    assert lower == pytest.approx(1_800.0)
-    assert upper == pytest.approx(2_200.0)
+    assert lower == pytest.approx(2_000.0 / 1.1)  # 2000 / (1 + 0.1)
+    assert upper == pytest.approx(2_000.0 * 1.1)  # 2000 * (1 + 0.1)
 
 
 def test_rebalance_always_holds_even_after_large_move():

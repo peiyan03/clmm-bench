@@ -3,7 +3,7 @@
 import pytest
 
 from clmm_bench import Pool, ResetStrategy, SyntheticGBMSource
-from clmm_bench.evaluation import as_strategy_specs, compare_strategies, reset_strategy_grid
+from clmm_bench.analysis.evaluation import as_strategy_specs, compare_strategies, reset_strategy_grid
 
 
 def test_reset_strategy_grid_is_cartesian_product_with_stable_names():

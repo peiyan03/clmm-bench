@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from clmm_bench.metrics import (
+from clmm_bench.analysis.metrics import (
     deflated_sharpe_ratio,
     expected_max_sharpe,
     per_observation_sharpe,

@@ -3,7 +3,7 @@
 import pytest
 
 from clmm_bench import PassiveStrategy, Pool, ResetStrategy, SyntheticGBMSource
-from clmm_bench.evaluation import StrategyResult, compare_strategies
+from clmm_bench.analysis.evaluation import StrategyResult, compare_strategies
 
 
 def _source():

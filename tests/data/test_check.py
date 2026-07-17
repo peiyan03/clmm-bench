@@ -1,6 +1,6 @@
 """Tests for the project-wide ``clmm-check`` dispatcher."""
 
-from clmm_bench import check
+from clmm_bench.data import check
 
 
 def _fake_registry(calls, *, exit_code=0):

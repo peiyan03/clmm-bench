@@ -25,12 +25,6 @@ def _write_trending_fixture(path: Path, price_start: float = 2_000.0) -> None:
     }).to_parquet(path)
 
 
-def test_pearson_edge_cases():
-    assert run_regime_pl._pearson([1.0], [1.0]) == 0.0
-    assert run_regime_pl._pearson([1.0, 2.0, 3.0], [2.0, 4.0, 6.0]) == \
-        __import__("pytest").approx(1.0)
-
-
 def test_analyse_pool_reports_regime_windows(tmp_path):
     path = tmp_path / "dai_usdc_001_hour.parquet"
     _write_trending_fixture(path)
@@ -40,7 +34,7 @@ def test_analyse_pool_reports_regime_windows(tmp_path):
         data_dir=tmp_path, quick=True,
     )
 
-    from clmm_bench.evaluation import default_reset_grid
+    from clmm_bench.analysis.evaluation import default_reset_grid
     widths = {c.params["width"] for c in default_reset_grid(quick=True)}
     assert len(rows) >= 1
     for row in rows:
