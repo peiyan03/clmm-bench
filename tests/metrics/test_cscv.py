@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from clmm_bench.analysis.evaluation.cscv import _average_rank, _contiguous_blocks, pbo
+from clmm_bench.analysis.metrics.cscv import _average_rank, _contiguous_blocks, pbo
 
 
 def test_robust_matrix_has_zero_pbo():

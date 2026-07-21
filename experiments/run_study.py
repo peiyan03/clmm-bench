@@ -3,7 +3,7 @@
 Runs the requested diagnostics across all study pools at one capital/gas setting,
 or sweeps a gas ratio ladder (the sensitivity / stress axis) and assembles the
 cross-diagnostic summary table. All computation lives in
-``clmm_bench.analysis.evaluation.study_runner``; this file is only the CLI.
+``clmm_bench.analysis.evaluation.runner``; this file is only the CLI.
 
     # full study into one bundle, live progress
     python experiments/run_study.py --output-dir experiments/results/final
@@ -14,7 +14,7 @@ cross-diagnostic summary table. All computation lives in
 
 From a notebook::
 
-    from clmm_bench.analysis.evaluation.study_runner import run_study
+    from clmm_bench.analysis.evaluation import run_study
     res = run_study(quick=True, progress=print)
     res.to_frames()["dsr"]
 """
@@ -22,13 +22,15 @@ From a notebook::
 import argparse
 from pathlib import Path
 
-from clmm_bench.analysis.evaluation.study_runner import (
+from clmm_bench.analysis.evaluation import (
     ALL_DIAGNOSTICS,
+    MAIN_STUDY_POOLS,
+    STUDY_END,
+    STUDY_START,
     build_diagnostics_vs_gas,
     run_study,
     run_sweep,
 )
-from clmm_bench.analysis.evaluation.study import MAIN_STUDY_POOLS, STUDY_END, STUDY_START
 from clmm_bench.data.pools import POOL_REGISTRY
 
 
@@ -49,6 +51,15 @@ def build_parser() -> argparse.ArgumentParser:
                         help="single gas/capital ratio (ignored if --gas-sweep given)")
     parser.add_argument("--gas-sweep", type=str, default=None,
                         help="comma list of gas ratios, e.g. 0,0.0005,0.001,0.0025")
+    parser.add_argument("--rebalance-cost-pct", type=float, default=0.0005,
+                        help="swap cost charged per rebalance, as a fraction of principal")
+    parser.add_argument("--capital", type=float, default=None,
+                        help="token1-unit capital override; bypasses --capital-usd "
+                             "resolution and is applied verbatim to every pool "
+                             "(reproduces pre-capital-fix bundles)")
+    parser.add_argument("--rebalance-gas-cost", type=float, default=None,
+                        help="token1-unit gas override; bypasses --gas-frac resolution "
+                             "and is applied verbatim to every pool")
     parser.add_argument("--n-splits", type=int, default=16)
     parser.add_argument("--frequency", default="month", choices=["month", "quarter"])
     parser.add_argument("--output-dir", type=Path, required=True)
@@ -63,7 +74,10 @@ def main(argv=None) -> int:
     common = dict(
         pools=pools, diagnostics=diagnostics, data_dir=args.data_dir,
         start=args.start, end=args.end, granularity=args.granularity, quick=args.quick,
-        capital_usd=args.capital_usd, n_splits=args.n_splits, frequency=args.frequency,
+        capital_usd=args.capital_usd, capital=args.capital,
+        rebalance_gas_cost=args.rebalance_gas_cost,
+        rebalance_cost_pct=args.rebalance_cost_pct,
+        n_splits=args.n_splits, frequency=args.frequency,
         progress=lambda msg: print(msg, flush=True),
     )
 

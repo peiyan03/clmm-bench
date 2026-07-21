@@ -35,43 +35,6 @@ STABLE_NUMERAIRES = frozenset({"USDC", "USDT", "DAI"})
 WETH_PRICE_POOL = "usdc_weth_005"
 
 
-def add_capital_args(parser) -> None:
-    """Register the shared capital/gas flags on an ``argparse`` parser.
-
-    The comparable-across-pools path is ``--capital-usd`` + ``--gas-frac``. The
-    token1 ``--capital`` / ``--rebalance-gas-cost`` flags are escape hatches that,
-    when given, are applied verbatim to every pool (legacy / exact reproduction).
-    """
-    parser.add_argument(
-        "--capital-usd", type=float, default=10_000.0,
-        help="position size in USD, resolved per pool via the numeraire's USD price "
-             "(default 10000)")
-    parser.add_argument(
-        "--gas-frac", type=float, default=0.0,
-        help="per-rebalance gas as a fraction of capital, held fixed across pools "
-             "(e.g. 0.0025 = 0.25%%); resolved to token1 units per pool")
-    parser.add_argument(
-        "--capital", type=float, default=None,
-        help="token1 capital override applied to EVERY pool (bypasses --capital-usd)")
-    parser.add_argument(
-        "--rebalance-gas-cost", type=float, default=None,
-        help="token1 gas override applied to EVERY pool (bypasses --gas-frac)")
-
-
-def resolver_from_args(args, data_dir: Optional[Path]) -> "CapitalResolver":
-    """Build a :class:`CapitalResolver` from parsed args + the resolved data dir."""
-    return CapitalResolver(
-        capital_usd=args.capital_usd,
-        gas_frac=args.gas_frac,
-        capital_override=args.capital,
-        gas_override=args.rebalance_gas_cost,
-        start=args.start,
-        end=args.end,
-        data_dir=data_dir,
-        granularity=args.granularity,
-    )
-
-
 @dataclass(frozen=True)
 class PoolCapital:
     """The token1-denominated capital and gas actually used for one pool."""

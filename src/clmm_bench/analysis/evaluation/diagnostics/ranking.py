@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from statistics import mean, median
 from typing import Mapping, Sequence
 
-from ..metrics import spearman
+from ...metrics import spearman
 
 
 @dataclass(frozen=True)

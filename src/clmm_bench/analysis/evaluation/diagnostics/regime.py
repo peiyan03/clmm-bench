@@ -14,12 +14,12 @@ from pathlib import Path
 from statistics import mean, median
 from typing import Callable, List, Optional, Sequence
 
-from ._progress import emit as _emit
-from ...data.historical import HistoricalParquetSource
-from ...data.pools import get_pool
-from ...data._paths import data_path_for_pool
-from ...system.engine import SimulationEngine
-from ..metrics import (
+from .._progress import emit as _emit
+from ....data.historical import HistoricalParquetSource
+from ....data.pools import get_pool
+from ....data._paths import data_path_for_pool
+from ....system.engine import SimulationEngine
+from ...metrics import (
     corr_pvalue as _corr_pvalue,
     partial_correlation as _partial_correlation,
     pearson,
@@ -27,9 +27,9 @@ from ..metrics import (
     predictable_loss,
     realized_variance,
 )
-from .grid import default_reset_grid
-from .regimes import classify_regimes
-from .selection import evaluate_configs, select_best
+from ..grid import default_reset_grid
+from ..regimes import classify_regimes
+from ..selection import evaluate_configs, select_best
 
 #: Fixed seed so the label-permutation test is reproducible.
 PERMUTATION_SEED = 20260716
@@ -53,7 +53,7 @@ class WindowRow:
     divergence_loss: float
 
 
-def _iso(epoch: float) -> str:
+def _iso_from_epoch(epoch: float) -> str:
     return datetime.fromtimestamp(epoch, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -119,7 +119,7 @@ def analyse_pool(
     rows: List[WindowRow] = []
     for _i, window in enumerate(regimes, start=1):
         _emit(progress, "    window {}/{} {}...".format(_i, len(regimes), window.label))
-        window_start, window_end = _iso(window.start), _iso(window.end)
+        window_start, window_end = _iso_from_epoch(window.start), _iso_from_epoch(window.end)
 
         def window_source(ws=window_start, we=window_end):
             return source(ws, we)

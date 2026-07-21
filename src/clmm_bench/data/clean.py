@@ -82,16 +82,6 @@ def flag_price_spikes(
     return is_spike.fillna(False)
 
 
-def default_input_path(pool_key: str, granularity: str = "hour") -> Path:
-    """Return the canonical merged raw file path."""
-    return DATA_DIR / f"{pool_key}_{granularity}.parquet"
-
-
-def default_output_path(pool_key: str, granularity: str = "hour") -> Path:
-    """Return the canonical cleaned analysis file path."""
-    return CLEAN_DIR / f"{pool_key}_{granularity}.parquet"
-
-
 def clean_price_outliers(
     df,
     pool,

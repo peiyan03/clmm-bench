@@ -12,12 +12,14 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from ..evaluation.pool_evaluation import PoolEvaluationSummary, _fmt
-from ..evaluation.pbo_study import PoolPBO
-from ..evaluation.dsr_study import PoolDSR
-from ..evaluation.regime_study import WindowRow, pool_significance, summarise
-from ..evaluation.ranking_stability import PoolRankingSummary, RankingStabilityRow
+from ..evaluation.diagnostics.baselines import PoolBaselines
+from ..evaluation.diagnostics.pool_evaluation import PoolEvaluationSummary, _fmt
+from ..evaluation.diagnostics.pbo import PoolPBO
+from ..evaluation.diagnostics.dsr import PoolDSR
+from ..evaluation.diagnostics.regime import WindowRow, pool_significance, summarise
+from ..evaluation.diagnostics.ranking import PoolRankingSummary, RankingStabilityRow
 from ..metrics import DSRResult  # noqa: F401  (kept for callers importing types here)
+from .tables import comparison_table
 
 DAYS_PER_YEAR = 365.0
 
@@ -389,6 +391,63 @@ def write_dsr_bundle(rows: Sequence[PoolDSR], output_dir: Path, config: dict) ->
             })
 
 
+def write_baselines_bundle(
+    rows: Sequence[PoolBaselines], output_dir: Path, config: dict
+) -> None:
+    """Persist baselines.csv: the passive metric panel, one row per (pool, width)."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "baselines_config.json").write_text(
+        json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    fieldnames = [
+        "pool", "pool_label", "config", "bars",
+        "total_return", "fee_income", "impermanent_loss", "capital_efficiency",
+        "time_in_range", "out_of_range_time", "rebalance_count", "rebalance_costs",
+        "volatility", "sharpe_ratio", "sortino_ratio", "max_drawdown",
+        "divergence_loss",
+    ]
+    with (output_dir / "baselines.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        for pool_row in rows:
+            for result in pool_row.results:
+                writer.writerow({
+                    "pool": pool_row.pool_key,
+                    "pool_label": pool_row.pool_label,
+                    "config": result.name,
+                    "bars": result.bars,
+                    "total_return": result.total_return,
+                    "fee_income": result.fee_income,
+                    "impermanent_loss": result.impermanent_loss,
+                    "capital_efficiency": result.capital_efficiency,
+                    "time_in_range": result.time_in_range,
+                    "out_of_range_time": result.out_of_range_time,
+                    "rebalance_count": result.rebalance_count,
+                    "rebalance_costs": result.rebalance_costs,
+                    "volatility": result.volatility,
+                    "sharpe_ratio": result.sharpe_ratio,
+                    "sortino_ratio": result.sortino_ratio,
+                    "max_drawdown": result.max_drawdown,
+                    "divergence_loss": result.pnl.divergence_loss,
+                })
+    (output_dir / "baselines.md").write_text(render_baselines(rows), encoding="utf-8")
+
+
+def render_baselines(rows: Sequence[PoolBaselines]) -> str:
+    """Render the passive panel as one readable Markdown table per pool."""
+    lines = [
+        "# Passive baselines",
+        "",
+        "A position opened once at each width and held for the whole window -- never",
+        "rebalanced, so it pays no gas. Reported alongside the searched reset grid as a",
+        "reference point, not as a search candidate. Monetary values are in token1 units.",
+    ]
+    for row in rows:
+        lines.extend(["", "## {} ({})".format(row.pool_label, row.pool_key), ""])
+        lines.append(comparison_table(row.results))
+    return "\n".join(lines) + "\n"
+
+
 def write_regime_bundle(rows: Sequence[WindowRow], output_dir: Path, config: dict) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     (output_dir / "regime_pl_config.json").write_text(
@@ -431,22 +490,6 @@ def write_regime_bundle(rows: Sequence[WindowRow], output_dir: Path, config: dic
 # --------------------------------------------------------------------------- #
 # Ranking stability (post-processes the evaluation bundle)
 # --------------------------------------------------------------------------- #
-
-def load_fold_grid(path: Path) -> dict:
-    """Load fold-grid rows grouped by ``(pool, fold)``."""
-    grouped = defaultdict(list)
-    with path.open(newline="", encoding="utf-8") as handle:
-        reader = csv.DictReader(handle)
-        required = {"pool", "fold", "config", "train_return", "test_return"}
-        missing = required.difference(reader.fieldnames or ())
-        if missing:
-            raise ValueError("missing fold_grid_results columns: {}".format(", ".join(sorted(missing))))
-        for row in reader:
-            grouped[(row["pool"], int(row["fold"]))].append(row)
-    if not grouped:
-        raise ValueError("fold_grid_results.csv has no rows")
-    return dict(grouped)
-
 
 def write_ranking_stability(path: Path, rows: Sequence[RankingStabilityRow]) -> None:
     """Write per-fold ranking stability CSV."""

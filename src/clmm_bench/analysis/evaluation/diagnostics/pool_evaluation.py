@@ -11,15 +11,15 @@ from pathlib import Path
 from statistics import mean
 from typing import Callable, Mapping, Optional, Sequence
 
-from ...data.historical import HistoricalParquetSource
-from ...data.pools import get_pool
-from ...data._paths import data_path_for_pool
-from ..metrics import periods_per_year_for_dataset
-from ._progress import emit as _emit
-from .grid import StrategyConfig, default_reset_grid
-from .selection import ScoredConfigResult, evaluate_configs, select_best
-from .study import MAIN_STUDY_POOLS, SPARSE_POOL
-from .walk_forward import make_walk_forward_folds
+from ....data.historical import HistoricalParquetSource
+from ....data.pools import get_pool
+from ....data._paths import data_path_for_pool
+from ...metrics import periods_per_year_for_dataset
+from .._progress import emit as _emit
+from ..grid import StrategyConfig, default_reset_grid
+from ..selection import ScoredConfigResult, evaluate_configs, select_best
+from ..scope import MAIN_STUDY_POOLS, SPARSE_POOL
+from ..walk_forward import make_walk_forward_folds
 
 DEFAULT_GRANULARITY = "hour"
 
@@ -95,14 +95,6 @@ class PoolEvaluationSummary:
 def build_grid(quick: bool = False) -> tuple[StrategyConfig, ...]:
     """Return the configured reset-strategy grid (shared canonical sweep)."""
     return default_reset_grid(quick)
-
-
-def default_pools(include_sparse: bool = False) -> tuple[str, ...]:
-    """Return the default study pool keys."""
-    pools = list(MAIN_STUDY_POOLS)
-    if include_sparse:
-        pools.append(SPARSE_POOL)
-    return tuple(pools)
 
 
 def run_pool_evaluation(

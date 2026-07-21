@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Callable, Mapping, Optional, Sequence, Tuple
 
-from ...system.strategies import ResetStrategy, Strategy
+from ...system.strategies import PassiveStrategy, ResetStrategy, Strategy
 
 #: The canonical reset-strategy sweep (8 widths x 5 threshold fractions = 40 live
 #: configs). Kept here, in the library, so every runner (walk-forward evaluation,
@@ -21,13 +21,6 @@ DEFAULT_RESET_THRESHOLD_FRACS = (None, 0.2, 0.4, 0.6, 0.8)
 QUICK_RESET_WIDTHS = (0.05, 0.10)
 QUICK_RESET_THRESHOLD_FRACS = (None, 0.4)
 
-#: Absolute-threshold grid (6 widths x 5 thresholds) used before the relative-frac
-#: redesign; kept only to reproduce the pre-redesign frozen bundle via
-#: ``reset_strategy_grid``.
-LEGACY_RESET_WIDTHS = (0.02, 0.05, 0.10, 0.20, 0.30, 0.50)
-LEGACY_RESET_THRESHOLDS = (None, 0.01, 0.02, 0.05, 0.10)
-
-
 @dataclass(frozen=True)
 class StrategyConfig:
     """Named strategy factory plus the parameters that produced it."""
@@ -35,31 +28,6 @@ class StrategyConfig:
     name: str
     params: Mapping[str, Optional[float]]
     make_strategy: Callable[[], Strategy]
-
-
-def reset_strategy_grid(
-    widths: Sequence[float],
-    rebalance_thresholds: Sequence[Optional[float]],
-) -> Tuple[StrategyConfig, ...]:
-    """Return reset-strategy configs for a ``width x threshold`` sweep."""
-    if not widths:
-        raise ValueError("widths must not be empty")
-    if not rebalance_thresholds:
-        raise ValueError("rebalance_thresholds must not be empty")
-
-    configs = []
-    for width in widths:
-        _validate_width(width)
-        for threshold in rebalance_thresholds:
-            _validate_threshold(threshold)
-            configs.append(
-                StrategyConfig(
-                    name=_reset_name(width, threshold),
-                    params={"width": float(width), "rebalance_threshold": threshold},
-                    make_strategy=_reset_factory(float(width), threshold),
-                )
-            )
-    return tuple(configs)
 
 
 def relative_reset_grid(
@@ -104,6 +72,34 @@ def default_reset_grid(quick: bool = False) -> Tuple[StrategyConfig, ...]:
     return relative_reset_grid(widths, fracs)
 
 
+def passive_baseline_grid(
+    widths: Sequence[float] = DEFAULT_RESET_WIDTHS,
+) -> Tuple[StrategyConfig, ...]:
+    """Return one never-rebalancing passive config per width.
+
+    These are **reported baselines, not search candidates.** They are deliberately
+    absent from :func:`default_reset_grid`: the study asks whether in-sample selection
+    *of reset parameters* survives out of sample, so adding a different strategy family
+    to the searched grid would change both the question and every reported statistic
+    that depends on the trial count. Widths default to the reset grid's, so passive and
+    reset are comparable at matched widths.
+    """
+    if not widths:
+        raise ValueError("widths must not be empty")
+
+    configs = []
+    for width in widths:
+        _validate_width(width)
+        configs.append(
+            StrategyConfig(
+                name="passive_w{}".format(_fmt_param(width)),
+                params={"width": float(width), "rebalance_threshold": None},
+                make_strategy=_passive_factory(float(width)),
+            )
+        )
+    return tuple(configs)
+
+
 def as_strategy_specs(
     configs: Sequence[StrategyConfig],
 ) -> Tuple[Tuple[str, Callable[[], Strategy]], ...]:
@@ -118,9 +114,11 @@ def _reset_factory(width: float, threshold: Optional[float]) -> Callable[[], Res
     return make_strategy
 
 
-def _reset_name(width: float, threshold: Optional[float]) -> str:
-    suffix = "exit" if threshold is None else f"t{_fmt_param(threshold)}"
-    return f"reset_w{_fmt_param(width)}_{suffix}"
+def _passive_factory(width: float) -> Callable[[], PassiveStrategy]:
+    def make_strategy() -> PassiveStrategy:
+        return PassiveStrategy(width=width)
+
+    return make_strategy
 
 
 def _relative_reset_name(width: float, frac: Optional[float]) -> str:
@@ -140,8 +138,3 @@ def _validate_width(width: float) -> None:
 def _validate_threshold_frac(frac: Optional[float]) -> None:
     if frac is not None and not 0 < frac < 1:
         raise ValueError("threshold_fracs must contain values in (0, 1) or None")
-
-
-def _validate_threshold(threshold: Optional[float]) -> None:
-    if threshold is not None and threshold <= 0:
-        raise ValueError("rebalance_thresholds must contain positive values or None")

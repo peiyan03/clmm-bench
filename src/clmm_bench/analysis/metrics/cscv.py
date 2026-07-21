@@ -91,7 +91,12 @@ def _mean(xs: Sequence[float]) -> float:
 
 
 def _sharpe(xs: Sequence[float]) -> float:
-    """Sample Sharpe (mean / sample-std) of the block values; 0 if undefined."""
+    """Sample Sharpe (mean / sample-std) of the block values; 0 if undefined.
+
+    Deliberately not :func:`clmm_bench.analysis.metrics.per_observation_sharpe`,
+    which divides by the *population* std. Substituting it here would shift every
+    reported PBO value.
+    """
     if len(xs) < 2:
         return 0.0
     mean = _mean(xs)

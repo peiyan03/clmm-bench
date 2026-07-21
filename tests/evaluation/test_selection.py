@@ -10,7 +10,7 @@ from clmm_bench.analysis.evaluation import (
     config_daily_returns,
     daily_returns_from_records,
     evaluate_configs,
-    reset_strategy_grid,
+    relative_reset_grid,
     select_best,
 )
 
@@ -24,17 +24,17 @@ def _epoch(*args) -> float:
 
 
 def test_evaluate_configs_preserves_config_params_and_results():
-    configs = reset_strategy_grid([0.1], [None, 0.02])
+    configs = relative_reset_grid([0.1], [None, 0.4])
 
     rows = evaluate_configs(_source, configs, Pool(fee_tier=0.0005))
 
-    assert [row.config.name for row in rows] == ["reset_w0.100_exit", "reset_w0.100_t0.020"]
-    assert [row.result.name for row in rows] == ["reset_w0.100_exit", "reset_w0.100_t0.020"]
+    assert [row.config.name for row in rows] == ["reset_w0.100_exit", "reset_w0.100_f0.400"]
+    assert [row.result.name for row in rows] == ["reset_w0.100_exit", "reset_w0.100_f0.400"]
     assert rows[0].config.params["width"] == 0.1
 
 
 def test_select_best_uses_numeric_objective():
-    configs = reset_strategy_grid([0.05, 0.1], [None])
+    configs = relative_reset_grid([0.05, 0.1], [None])
     rows = evaluate_configs(_source, configs, Pool(fee_tier=0.0005))
 
     best = select_best(rows, objective="total_return")
@@ -80,7 +80,7 @@ def test_config_daily_returns_are_row_alignable_across_configs(tmp_path):
     def factory():
         return HistoricalParquetSource(str(path))
 
-    configs = reset_strategy_grid([0.05, 0.20], [None])
+    configs = relative_reset_grid([0.05, 0.20], [None])
     series = [config_daily_returns(factory, c, Pool(fee_tier=0.0005)) for c in configs]
 
     # Same window -> same number of daily observations for every config.
@@ -93,7 +93,7 @@ def test_selection_validates_inputs():
     with pytest.raises(ValueError):
         evaluate_configs(_source, [], Pool(fee_tier=0.0005))
 
-    configs = reset_strategy_grid([0.1], [None])
+    configs = relative_reset_grid([0.1], [None])
     rows = evaluate_configs(_source, configs, Pool(fee_tier=0.0005))
     with pytest.raises(ValueError):
         select_best([], objective="total_return")

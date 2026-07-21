@@ -4,16 +4,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
 
-from ._progress import emit as _emit
-from ..metrics import (
+from .._progress import emit as _emit
+from ...metrics import (
     compound_return as _cumulative_return,
     deflated_sharpe_ratio,
     effective_n,
     lag1_autocorrelation,
     per_observation_sharpe,
 )
-from ..metrics.deflated_sharpe import DSRResult
-from .selection import daily_return_matrix
+from ...metrics.deflated_sharpe import DSRResult
+from ..selection import daily_return_matrix
 
 
 @dataclass(frozen=True)
@@ -47,23 +47,23 @@ def run_pool_dsr(
     initial_capital: float = 10_000.0,
     rebalance_gas_cost: float = 0.0,
     matrix=None,
-    names=None,
+    config_names=None,
     progress: Optional[Callable[[str], None]] = None,
 ) -> PoolDSR:
     """Compute the Deflated Sharpe Ratio for one pool's max-Sharpe config.
 
-    Pass a precomputed ``matrix``/``names`` (from ``daily_return_matrix``) to share
+    Pass a precomputed ``matrix``/``config_names`` (from ``daily_return_matrix``) to share
     the dense grid with the PBO pass instead of rebuilding it.
     """
     if matrix is None:
         _emit(progress, "  building daily return matrix...")
-        matrix, names = daily_return_matrix(
+        matrix, config_names = daily_return_matrix(
             pool_key, start=start, end=end, data_dir=data_dir,
             granularity=granularity, quick=quick,
             initial_capital=initial_capital,
             rebalance_gas_cost=rebalance_gas_cost,
         )
-    n_configs = len(names)
+    n_configs = len(config_names)
     series = [[matrix[t][n] for t in range(len(matrix))] for n in range(n_configs)]
     trial_sharpes = [per_observation_sharpe(s) for s in series]
     cumulative = [_cumulative_return(s) for s in series]
@@ -78,8 +78,8 @@ def run_pool_dsr(
     result_eff = deflated_sharpe_ratio(series[selected], trial_sharpes, n_trials=max(2.0, n_eff))
     return PoolDSR(
         pool_key=pool_key,
-        selected_config=names[selected],
-        return_winner_config=names[return_winner],
+        selected_config=config_names[selected],
+        return_winner_config=config_names[return_winner],
         total_return=cumulative[selected],
         effective_n=n_eff,
         dsr_effective_n=result_eff.dsr,

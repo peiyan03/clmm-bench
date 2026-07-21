@@ -56,6 +56,7 @@ from .deflated_sharpe import (
     per_observation_sharpe,
     return_moments,
 )
+from .cscv import PBOResult, market_neutral, pbo
 from .predictable_loss import predictable_loss, realized_variance
 
 __all__ = [
@@ -100,6 +101,10 @@ __all__ = [
     "expected_max_sharpe",
     "per_observation_sharpe",
     "return_moments",
+    # probability of backtest overfitting (CSCV)
+    "PBOResult",
+    "pbo",
+    "market_neutral",
     # predictable loss (Cartea et al. 2024)
     "predictable_loss",
     "realized_variance",
