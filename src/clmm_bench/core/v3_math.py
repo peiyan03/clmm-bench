@@ -1,10 +1,7 @@
 """Uniswap v3 concentrated-liquidity math primitives.
 
 This module is the numerical foundation of CLMM-Bench. Everything downstream
-(position valuation, fee accrual, metrics) depends on these formulas being
-correct, so they are kept here in isolation and covered by unit tests
-(``tests/test_v3_math.py``).
-
+(position valuation, fee accrual, metrics) depends on these formulas.
 Price convention
 ----------------
 Throughout the framework, ``price`` (p) is the price of *token0 denominated in
@@ -15,7 +12,8 @@ units (the numeraire).
 
 A position is defined by a liquidity amount ``L`` and a price range
 ``[lower, upper)`` with ``lower < upper``. The position is *in range* (earning
-fees) only while ``lower <= price < upper``.
+fees) only while ``lower <= price < upper``. Ranges are modelled in continuous
+price and are not snapped to a pool's tick spacing.
 
 References
 ----------

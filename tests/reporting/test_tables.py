@@ -1,8 +1,8 @@
 """Tests for the comparison table formatter (stdlib only, no matplotlib)."""
 
 from clmm_bench import PassiveStrategy, Pool, SyntheticGBMSource
-from clmm_bench.evaluation import compare_strategies
-from clmm_bench.reporting import comparison_table
+from clmm_bench.analysis.evaluation import compare_strategies
+from clmm_bench.analysis.reporting import comparison_table
 
 
 def _results():

@@ -5,11 +5,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from clmm_bench.metrics import predictable_loss, realized_variance
+from clmm_bench.analysis.metrics import predictable_loss, realized_variance
 
 
 def _rec(price, in_range=True, position_value=10_000.0):
-    return SimpleNamespace(price=price, in_range=in_range, position_value=position_value)
+    return SimpleNamespace(
+        price=price,
+        in_range=in_range,
+        in_range_fraction=1.0 if in_range else 0.0,
+        position_value=position_value,
+    )
 
 
 def test_realized_variance_zero_for_flat_price():

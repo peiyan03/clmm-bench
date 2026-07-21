@@ -6,7 +6,7 @@ import math
 import pytest
 
 from clmm_bench import MarketState
-from clmm_bench.evaluation import classify_regimes, theil_sen_slope_ci
+from clmm_bench.analysis.evaluation import classify_regimes, theil_sen_slope_ci
 
 
 def _ts(year, month, day, hour=0):

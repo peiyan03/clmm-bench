@@ -1,0 +1,39 @@
+"""Strategy abstraction.
+
+A ``Strategy`` decides *where* to place liquidity (the price range) and *when*
+to move it. It is intentionally decoupled from position sizing and cost
+accounting: it only returns ranges, and the engine turns a range into a concrete
+:class:`~clmm_bench.core.position.LPPosition` (sizing liquidity from available
+capital and charging transaction costs).
+"""
+
+from abc import ABC, abstractmethod
+from typing import Optional, Tuple
+
+from ...core.market import MarketState
+from ...core.position import LPPosition
+
+# A price range, ``(lower, upper)``.
+Range = Tuple[float, float]
+
+
+class Strategy(ABC):
+    """Abstract base class for all LP strategies.
+
+    Subclasses implement two decisions:
+
+    * :meth:`initial_range` -- the range to open at the first market state.
+    * :meth:`rebalance` -- given the latest state and current position, either a
+      new range to move into, or ``None`` to hold.
+    """
+
+    @abstractmethod
+    def initial_range(self, state: MarketState) -> Range:
+        """Return the ``(lower, upper)`` range for the opening position."""
+
+    @abstractmethod
+    def rebalance(self, state: MarketState, position: LPPosition) -> Optional[Range]:
+        """Return a new ``(lower, upper)`` range to rebalance into, or ``None``.
+
+        Returning ``None`` means "hold" -- no rebalance happens this step.
+        """

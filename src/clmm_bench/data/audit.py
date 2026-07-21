@@ -15,6 +15,9 @@ What it checks, per pool
 * **Coverage** -- bars present vs. whole hours spanned; gap count and worst gap.
 * **Price** -- finite, strictly positive, inside the pool's sanity band, and
   OHLC-consistent (``low <= open, close <= high``).
+* **Thin-liquidity spikes** -- in-band closes that jump far from their local
+  neighbourhood in a low-swap hour (a `WARN`; the sanity band cannot catch these,
+  and ``clean.py`` removes them).
 * **Volume** -- finite and non-negative.
 * **Liquidity** -- finite and positive; reports the scaled ``active_liquidity``
   magnitude actually seen by the fee model.
@@ -22,7 +25,7 @@ What it checks, per pool
 Coverage gaps are reported but are **not** failures: an hour with no swaps is a
 real, quiet hour, not missing data. They matter because bar counts differ across
 pools, which changes how often a strategy gets to make a rebalance decision --
-see decision D-018 (hourly reindex).
+which the hourly reindex step addresses.
 
 Usage
 -----
@@ -36,11 +39,10 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from .pools import POOL_REGISTRY, get_pool
+from clmm_bench.data._paths import DATA_DIR
 
-# Repo root: <root>/src/clmm_bench/data/audit.py
-ROOT = Path(__file__).resolve().parents[3]
-DATA_DIR = ROOT / "data"
+from .clean import flag_price_spikes
+from .pools import POOL_REGISTRY, get_pool
 
 REQUIRED_BASE = ("ts", "price_open", "price_high", "price_low", "price_close",
                  "liquidity_close")
@@ -143,6 +145,22 @@ def audit_frame(df, pool, granularity: str = "hour") -> List[Finding]:
         else:
             out.append(Finding(OK, f"price_close {lo:,.6g} .. {hi:,.6g} {unit}  "
                                    f"(inside [{blo:g}, {bhi:g}])"))
+
+    # WARN, not FAIL: the raw file legitimately contains these single-swap
+    # dislocations; clean.py removes them. 
+    if granularity == "hour":
+        spikes = flag_price_spikes(df)
+        if band is not None:
+            blo, bhi = band
+            spikes = spikes & df["price_close"].between(blo, bhi)
+        n_spikes = int(spikes.sum())
+        if n_spikes:
+            worst = float(df.loc[spikes, "price_close"].max())
+            out.append(Finding(
+                WARN,
+                f"{n_spikes:,} thin-liquidity spike bar(s) (>30% off 24h median in a "
+                f"low-swap hour, worst {worst:,.6g} {unit}) -- clean.py drops these"
+            ))
 
     # --- volume -------------------------------------------------------------
     vol = df[volume_field]

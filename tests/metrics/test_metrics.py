@@ -13,12 +13,16 @@ def _record(
     accrued_fees: float = 0.0,
     total_value: float = 0.0,
     in_range: bool = True,
+    in_range_fraction: float = None,
     timestamp: float = 0.0,
 ) -> StepRecord:
+    if in_range_fraction is None:
+        in_range_fraction = 1.0 if in_range else 0.0
     return StepRecord(
         timestamp=timestamp,
         price=100.0,
         in_range=in_range,
+        in_range_fraction=in_range_fraction,
         position_value=position_value,
         accrued_fees=accrued_fees,
         total_value=position_value + accrued_fees if total_value is None else total_value,
@@ -47,6 +51,19 @@ def test_out_of_range_time_is_complement_of_in_range():
     records = [_record(100.0, 100.0, in_range=True), _record(100.0, 100.0, in_range=False)]
     assert math.isclose(metrics.out_of_range_time(records), 0.5)
     assert math.isclose(metrics.out_of_range_time(records) + metrics.time_in_range(records), 1.0)
+
+
+def test_time_in_range_follows_intra_bar_fraction_not_close():
+    """A bar whose close is out of range but which was partly in range counts partly.
+
+    This keeps the metric consistent with the intra-bar fee model, which credits the
+    same fraction (a close-only count would score this bar a flat zero).
+    """
+    records = [
+        _record(100.0, 100.0, in_range=True),                       # fully in -> 1.0
+        _record(100.0, 100.0, in_range=False, in_range_fraction=0.25),  # close out, 25% in
+    ]
+    assert math.isclose(metrics.time_in_range(records), (1.0 + 0.25) / 2)
 
 
 def test_capital_efficiency_is_fee_yield_on_capital():

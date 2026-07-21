@@ -29,12 +29,19 @@ class MarketState:
         Total liquidity active at the current price (optional). When available
         it lets the fee model account for liquidity competition; when ``None``
         the fee model falls back to a simpler assumption (see ``engine``).
+    high, low:
+        The bar's high and low price (optional). When both are present the fee
+        model credits the *fraction* of the bar the price spent in range, rather
+        than an all-or-nothing check on ``price``; when either is ``None`` it
+        falls back to that close-only check. ``price`` is the bar close.
     """
 
     timestamp: float
     price: float
     volume: float = 0.0
     active_liquidity: Optional[float] = None
+    high: Optional[float] = None
+    low: Optional[float] = None
 
     def __post_init__(self) -> None:
         """Reject market states that would make valuation or fees invalid."""
@@ -46,3 +53,8 @@ class MarketState:
             not math.isfinite(self.active_liquidity) or self.active_liquidity < 0
         ):
             raise ValueError("active_liquidity must be non-negative")
+        for bound in (self.high, self.low):
+            if bound is not None and (not math.isfinite(bound) or bound <= 0):
+                raise ValueError("high/low must be positive")
+        if self.high is not None and self.low is not None and self.high < self.low:
+            raise ValueError("high must be >= low")
