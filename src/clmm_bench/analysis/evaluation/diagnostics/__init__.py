@@ -13,8 +13,10 @@ and each owns its artifacts in the output bundle:
   ``dsr.csv``.
 * :mod:`regime` -- regime-conditioned optimal width and Predictable Loss; writes
   ``regime_pl.csv`` and ``regime_summary.csv``.
-* :mod:`baselines` -- a passive position held at each grid width, as a reference point
-  for the searched grid; writes ``baselines.csv`` and ``baselines.md``.
+* :mod:`passive_baselines` -- a never-rebalanced position held at each grid width, as a
+  cross-family reference for the searched grid; writes ``passive_baselines.csv`` and
+  ``passive_baselines.md``. Distinct from the *fixed reference* of :mod:`pool_evaluation`,
+  which is an untuned member of the searched reset grid.
 
 These names are the selectable keys in
 :data:`clmm_bench.analysis.evaluation.runner.ALL_DIAGNOSTICS`. Nothing here is an entry
@@ -22,7 +24,7 @@ point -- to run any combination of them in one call, use
 :func:`clmm_bench.analysis.evaluation.runner.run_study`.
 """
 
-from .baselines import PoolBaselines, run_pool_baselines
+from .passive_baselines import PoolPassiveBaselines, run_pool_passive_baselines
 from .dsr import PoolDSR, run_pool_dsr
 from .pbo import PoolPBO, run_pool_pbo
 from .pool_evaluation import (
@@ -41,8 +43,8 @@ from .ranking import (
 from .regime import WindowRow, analyse_pool, pool_significance, summarise
 
 __all__ = [
-    "PoolBaselines",
-    "run_pool_baselines",
+    "PoolPassiveBaselines",
+    "run_pool_passive_baselines",
     "PoolEvaluationSummary",
     "FoldSummary",
     "FoldGridResult",

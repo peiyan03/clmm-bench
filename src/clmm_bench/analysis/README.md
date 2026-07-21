@@ -60,7 +60,14 @@ output bundle, and the module names are the selectable keys in `ALL_DIAGNOSTICS`
 | `pbo.py` | Probability of Backtest Overfitting → `pbo.csv` |
 | `dsr.py` | Deflated Sharpe Ratio of the grid winner → `dsr.csv` |
 | `regime.py` | regime-conditioned optimal width, Predictable Loss → `regime_pl.csv` |
-| `baselines.py` | passive positions at each grid width → `baselines.csv`, `baselines.md` |
+| `passive_baselines.py` | passive positions at each grid width → `passive_baselines.csv`, `passive_baselines.md` |
+
+**Two controls, do not conflate them.** `pool_evaluation.py` reports a *fixed reference*
+(`fixed_reference_gap` and friends) — the untuned config `reset_w0.100_exit`, which is a
+member of the searched grid, so the gap measures the value of the parameter search alone.
+`passive_baselines.py` reports a *passive baseline* — a different strategy family, kept out
+of the searched grid, measuring whether rebalancing was worth doing at all. `reset_w0.100_exit`
+still rebalances on every range exit; it is not passive.
 
 **The shared vocabulary** the diagnostics are built from: `scope.py` (which pools and
 window), `capital.py` (USD → per-pool token1 capital and gas), `grid.py` (the searched

@@ -12,10 +12,13 @@ from ...system.strategies import PassiveStrategy, ResetStrategy, Strategy
 #:
 #: The rebalance threshold is expressed as a FRACTION ``f`` of the exit distance
 #: ``w/(1+w)``: ``f=0.4`` re-centres once price has travelled 40% of the way to the
-#: range edge, which means the same thing at every width. ``None`` never re-centres
-#: (the passive "_exit" config). Because every ``f < 1`` binds strictly before the
+#: range edge, which means the same thing at every width. ``None`` re-centres ONLY
+#: once price leaves the range (the ``_exit`` config) -- it is NOT passive: it still
+#: rebalances, just never early. Because every ``f < 1`` binds strictly before the
 #: range exits, no config duplicates its ``_exit`` twin -- unlike absolute thresholds,
 #: where ``t >= w/(1+w)`` produced width-dependent dead cells (R-5).
+#: The genuinely never-rebalancing configs live in :func:`passive_baseline_grid` and
+#: are deliberately outside this grid.
 DEFAULT_RESET_WIDTHS = (0.02, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50)
 DEFAULT_RESET_THRESHOLD_FRACS = (None, 0.2, 0.4, 0.6, 0.8)
 QUICK_RESET_WIDTHS = (0.05, 0.10)
@@ -29,6 +32,20 @@ class StrategyConfig:
     params: Mapping[str, Optional[float]]
     make_strategy: Callable[[], Strategy]
 
+    @property
+    def width(self) -> float:
+        """The range half-width, which every config always carries.
+
+        ``params`` is typed ``Optional[float]`` only because ``rebalance_threshold``
+        is legitimately ``None`` for the ``_exit`` configs; ``width`` never is -- both
+        builders below set it via ``float(width)``. Narrowing it once here keeps call
+        sites free of unchecked ``float(...)`` conversions that type checkers reject.
+        """
+        value = self.params["width"]
+        if value is None:
+            raise ValueError("config {} has no width".format(self.name))
+        return float(value)
+
 
 def relative_reset_grid(
     widths: Sequence[float],
@@ -36,9 +53,10 @@ def relative_reset_grid(
 ) -> Tuple[StrategyConfig, ...]:
     """Return reset configs whose threshold is a fraction of the exit distance.
 
-    ``threshold = f * w/(1+w)`` for a fraction ``f`` in ``(0, 1)``; ``None`` never
-    re-centres (the passive ``_exit`` config). Every ``f < 1`` binds strictly before
-    the range exits, so no config duplicates its ``_exit`` twin.
+    ``threshold = f * w/(1+w)`` for a fraction ``f`` in ``(0, 1)``; ``None`` re-centres
+    only on range exit (the ``_exit`` config -- still an active strategy, not passive).
+    Every ``f < 1`` binds strictly before the range exits, so no config duplicates its
+    ``_exit`` twin.
     """
     if not widths:
         raise ValueError("widths must not be empty")
@@ -77,7 +95,7 @@ def passive_baseline_grid(
 ) -> Tuple[StrategyConfig, ...]:
     """Return one never-rebalancing passive config per width.
 
-    These are **reported baselines, not search candidates.** They are deliberately
+    These are **reported passive baselines, not search candidates.** They are deliberately
     absent from :func:`default_reset_grid`: the study asks whether in-sample selection
     *of reset parameters* survives out of sample, so adding a different strategy family
     to the searched grid would change both the question and every reported statistic

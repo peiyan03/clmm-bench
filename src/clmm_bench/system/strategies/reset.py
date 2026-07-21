@@ -9,7 +9,7 @@ from .base import Range, Strategy
 class ResetStrategy(Strategy):
     """Re-centre a fixed-width range on exit or center drift.
 
-    A simple reset (active) baseline: keeps a **ratio-symmetric** band
+    A simple active strategy: keeps a **ratio-symmetric** band
     ``[p / (1 + width), p * (1 + width)]`` around the price (symmetric in Uniswap
     v3 tick space; ~linear ``±width`` for small ``width``). By default it
     rebalances only when price exits the range. A ``rebalance_threshold`` can

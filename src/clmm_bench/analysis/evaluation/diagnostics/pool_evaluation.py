@@ -1,9 +1,15 @@
 """Per-pool full-sample + walk-forward evaluation driver for the D-015 audit.
 
 Selects the best reset-strategy parameters in-sample and reports out-of-sample
-results, oracle/baseline gaps, and per-fold grid ranks. Pure computation returning
-a :class:`PoolEvaluationSummary`; serialization lives in
+results, oracle/fixed-reference gaps, and per-fold grid ranks. Pure computation
+returning a :class:`PoolEvaluationSummary`; serialization lives in
 :mod:`clmm_bench.analysis.reporting`.
+
+The **fixed reference** here is a single untuned member of the searched reset grid
+(see :func:`_fixed_reference_config`). It answers "did *tuning* the reset parameters
+help?" and must not be confused with the **passive baseline** of
+:mod:`.passive_baselines`, which is a different strategy family, is deliberately
+absent from the searched grid, and answers "did *rebalancing at all* help?".
 """
 
 from dataclasses import dataclass
@@ -38,12 +44,12 @@ class FoldSummary:
     test_return: float
     oracle_name: str
     oracle_test_return: float
-    baseline_test_return: float
+    fixed_reference_test_return: float
     oos_gap: float
     oracle_gap: float
-    baseline_gap: float
+    fixed_reference_gap: float
     selected_equals_oracle: bool
-    selected_underperforms_baseline: bool
+    selected_underperforms_fixed_reference: bool
     rebalance_count: int
     max_drawdown: float
 
@@ -82,12 +88,12 @@ class PoolEvaluationSummary:
     avg_train_return: float
     avg_oos_return: float
     avg_oracle_return: float
-    avg_baseline_return: float
+    avg_fixed_reference_return: float
     avg_oos_gap: float
     avg_oracle_gap: float
-    avg_baseline_gap: float
+    avg_fixed_reference_gap: float
     oracle_match_count: int
-    baseline_underperformance_count: int
+    fixed_reference_underperformance_count: int
     avg_rebalance_count: float
     avg_max_drawdown: float
 
@@ -152,7 +158,7 @@ def run_pool_evaluation(
         full_best.config.name,
         _fmt(full_best.result.total_return),
     ))
-    baseline_config = _baseline_config(configs)
+    fixed_reference_config = _fixed_reference_config(configs)
 
     fold_summaries = []
     fold_grid_results = []
@@ -207,7 +213,7 @@ def run_pool_evaluation(
                     test_start=fold.test_start,
                     test_end=fold.test_end,
                     config_name=config.name,
-                    width=float(config.params["width"]),
+                    width=config.width,
                     rebalance_threshold=config.params["rebalance_threshold"],
                     train_return=train_row.result.total_return,
                     test_return=test_row.result.total_return,
@@ -216,10 +222,10 @@ def run_pool_evaluation(
                 )
             )
         oracle = select_best(test_results, objective=objective)
-        baseline = _result_for_config(test_results, baseline_config)
+        fixed_reference = _result_for_config(test_results, fixed_reference_config)
         test_return = selected_test.result.total_return
         oracle_return = oracle.result.total_return
-        baseline_return = baseline.result.total_return
+        fixed_reference_return = fixed_reference.result.total_return
         fold_summaries.append(
             FoldSummary(
                 fold=index,
@@ -232,21 +238,21 @@ def run_pool_evaluation(
                 test_return=test_return,
                 oracle_name=oracle.config.name,
                 oracle_test_return=oracle_return,
-                baseline_test_return=baseline_return,
+                fixed_reference_test_return=fixed_reference_return,
                 oos_gap=test_return - selected_train.result.total_return,
                 oracle_gap=test_return - oracle_return,
-                baseline_gap=test_return - baseline_return,
+                fixed_reference_gap=test_return - fixed_reference_return,
                 selected_equals_oracle=selected_train.config.name == oracle.config.name,
-                selected_underperforms_baseline=test_return < baseline_return,
+                selected_underperforms_fixed_reference=test_return < fixed_reference_return,
                 rebalance_count=selected_test.result.rebalance_count,
                 max_drawdown=selected_test.result.max_drawdown,
             )
         )
-        _emit(progress, "      selected={} test_ret={} oracle_gap={} baseline_gap={}".format(
+        _emit(progress, "      selected={} test_ret={} oracle_gap={} fixed_reference_gap={}".format(
             selected_train.config.name,
             _fmt(test_return),
             _fmt(test_return - oracle_return),
-            _fmt(test_return - baseline_return),
+            _fmt(test_return - fixed_reference_return),
         ))
 
     folds_tuple = tuple(fold_summaries)
@@ -263,18 +269,24 @@ def run_pool_evaluation(
         avg_train_return=mean(row.train_return for row in folds_tuple),
         avg_oos_return=mean(row.test_return for row in folds_tuple),
         avg_oracle_return=mean(row.oracle_test_return for row in folds_tuple),
-        avg_baseline_return=mean(row.baseline_test_return for row in folds_tuple),
+        avg_fixed_reference_return=mean(row.fixed_reference_test_return for row in folds_tuple),
         avg_oos_gap=mean(row.oos_gap for row in folds_tuple),
         avg_oracle_gap=mean(row.oracle_gap for row in folds_tuple),
-        avg_baseline_gap=mean(row.baseline_gap for row in folds_tuple),
+        avg_fixed_reference_gap=mean(row.fixed_reference_gap for row in folds_tuple),
         oracle_match_count=sum(row.selected_equals_oracle for row in folds_tuple),
-        baseline_underperformance_count=sum(row.selected_underperforms_baseline for row in folds_tuple),
+        fixed_reference_underperformance_count=sum(row.selected_underperforms_fixed_reference for row in folds_tuple),
         avg_rebalance_count=mean(row.rebalance_count for row in folds_tuple),
         avg_max_drawdown=mean(row.max_drawdown for row in folds_tuple),
     )
 
 
-def _baseline_config(configs: Sequence[StrategyConfig]) -> StrategyConfig:
+def _fixed_reference_config(configs: Sequence[StrategyConfig]) -> StrategyConfig:
+    """Return the untuned control config: a mid-grid width that re-centres on exit.
+
+    This is a *member of the searched grid*, so ``fixed_reference_gap`` measures the
+    value of the parameter search alone. For the cross-family control that never
+    rebalances, see :func:`..grid.passive_baseline_grid`.
+    """
     for config in configs:
         if config.name == "reset_w0.100_exit":
             return config
@@ -288,7 +300,7 @@ def _result_for_config(
     for row in results:
         if row.config.name == config.name:
             return row
-    raise ValueError("baseline config was not evaluated: {}".format(config.name))
+    raise ValueError("fixed-reference config was not evaluated: {}".format(config.name))
 
 
 def _fmt(value: float) -> str:

@@ -12,7 +12,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Mapping, Sequence
 
-from ..evaluation.diagnostics.baselines import PoolBaselines
+from ..evaluation.diagnostics.passive_baselines import PoolPassiveBaselines
 from ..evaluation.diagnostics.pool_evaluation import PoolEvaluationSummary, _fmt
 from ..evaluation.diagnostics.pbo import PoolPBO
 from ..evaluation.diagnostics.dsr import PoolDSR
@@ -44,7 +44,7 @@ def render_pool_summary(summary: PoolEvaluationSummary) -> str:
             _fmt(summary.full_sample_best_return),
         ),
         "",
-        "| fold | selected | train_ret | test_ret | oos_gap | oracle_gap | baseline_gap | rebalances | max_dd |",
+        "| fold | selected | train_ret | test_ret | oos_gap | oracle_gap | fixed_reference_gap | rebalances | max_dd |",
         "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in summary.folds:
@@ -56,7 +56,7 @@ def render_pool_summary(summary: PoolEvaluationSummary) -> str:
                 _fmt(row.test_return),
                 _fmt(row.oos_gap),
                 _fmt(row.oracle_gap),
-                _fmt(row.baseline_gap),
+                _fmt(row.fixed_reference_gap),
                 row.rebalance_count,
                 _fmt(row.max_drawdown),
             )
@@ -69,7 +69,7 @@ def render_cross_pool_summary(summaries: Sequence[PoolEvaluationSummary]) -> str
     lines = [
         "## Cross-pool summary",
         "",
-        "| pool | bars | folds | full_best | avg_oos | avg_train | oos_gap | oracle_gap | baseline_gap | oracle_matches | baseline_losses | avg_rebal | avg_max_dd |",
+        "| pool | bars | folds | full_best | avg_oos | avg_train | oos_gap | oracle_gap | fixed_reference_gap | oracle_matches | fixed_ref_losses | avg_rebal | avg_max_dd |",
         "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in summaries:
@@ -83,9 +83,9 @@ def render_cross_pool_summary(summaries: Sequence[PoolEvaluationSummary]) -> str
                 _fmt(row.avg_train_return),
                 _fmt(row.avg_oos_gap),
                 _fmt(row.avg_oracle_gap),
-                _fmt(row.avg_baseline_gap),
+                _fmt(row.avg_fixed_reference_gap),
                 row.oracle_match_count,
-                row.baseline_underperformance_count,
+                row.fixed_reference_underperformance_count,
                 _fmt(row.avg_rebalance_count),
                 _fmt(row.avg_max_drawdown),
             )
@@ -130,10 +130,10 @@ def _write_cross_pool_csv(path: Path, summaries: Sequence[PoolEvaluationSummary]
         "avg_oos_gap",
         "avg_oracle_return",
         "avg_oracle_gap",
-        "avg_baseline_return",
-        "avg_baseline_gap",
+        "avg_fixed_reference_return",
+        "avg_fixed_reference_gap",
         "oracle_match_count",
-        "baseline_underperformance_count",
+        "fixed_reference_underperformance_count",
         "avg_rebalance_count",
         "avg_max_drawdown",
     ]
@@ -154,10 +154,10 @@ def _write_cross_pool_csv(path: Path, summaries: Sequence[PoolEvaluationSummary]
                 "avg_oos_gap": row.avg_oos_gap,
                 "avg_oracle_return": row.avg_oracle_return,
                 "avg_oracle_gap": row.avg_oracle_gap,
-                "avg_baseline_return": row.avg_baseline_return,
-                "avg_baseline_gap": row.avg_baseline_gap,
+                "avg_fixed_reference_return": row.avg_fixed_reference_return,
+                "avg_fixed_reference_gap": row.avg_fixed_reference_gap,
                 "oracle_match_count": row.oracle_match_count,
-                "baseline_underperformance_count": row.baseline_underperformance_count,
+                "fixed_reference_underperformance_count": row.fixed_reference_underperformance_count,
                 "avg_rebalance_count": row.avg_rebalance_count,
                 "avg_max_drawdown": row.avg_max_drawdown,
             })
@@ -178,10 +178,10 @@ def _write_fold_csv(path: Path, summaries: Sequence[PoolEvaluationSummary]) -> N
         "oracle_config",
         "oracle_test_return",
         "oracle_gap",
-        "baseline_test_return",
-        "baseline_gap",
+        "fixed_reference_test_return",
+        "fixed_reference_gap",
         "selected_equals_oracle",
-        "selected_underperforms_baseline",
+        "selected_underperforms_fixed_reference",
         "rebalance_count",
         "max_drawdown",
     ]
@@ -204,10 +204,10 @@ def _write_fold_csv(path: Path, summaries: Sequence[PoolEvaluationSummary]) -> N
                     "oracle_config": row.oracle_name,
                     "oracle_test_return": row.oracle_test_return,
                     "oracle_gap": row.oracle_gap,
-                    "baseline_test_return": row.baseline_test_return,
-                    "baseline_gap": row.baseline_gap,
+                    "fixed_reference_test_return": row.fixed_reference_test_return,
+                    "fixed_reference_gap": row.fixed_reference_gap,
                     "selected_equals_oracle": row.selected_equals_oracle,
-                    "selected_underperforms_baseline": row.selected_underperforms_baseline,
+                    "selected_underperforms_fixed_reference": row.selected_underperforms_fixed_reference,
                     "rebalance_count": row.rebalance_count,
                     "max_drawdown": row.max_drawdown,
                 })
@@ -391,12 +391,12 @@ def write_dsr_bundle(rows: Sequence[PoolDSR], output_dir: Path, config: dict) ->
             })
 
 
-def write_baselines_bundle(
-    rows: Sequence[PoolBaselines], output_dir: Path, config: dict
+def write_passive_baselines_bundle(
+    rows: Sequence[PoolPassiveBaselines], output_dir: Path, config: dict
 ) -> None:
-    """Persist baselines.csv: the passive metric panel, one row per (pool, width)."""
+    """Persist passive_baselines.csv: the passive metric panel, one row per (pool, width)."""
     output_dir.mkdir(parents=True, exist_ok=True)
-    (output_dir / "baselines_config.json").write_text(
+    (output_dir / "passive_baselines_config.json").write_text(
         json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     fieldnames = [
@@ -406,7 +406,7 @@ def write_baselines_bundle(
         "volatility", "sharpe_ratio", "sortino_ratio", "max_drawdown",
         "divergence_loss",
     ]
-    with (output_dir / "baselines.csv").open("w", newline="", encoding="utf-8") as handle:
+    with (output_dir / "passive_baselines.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=fieldnames)
         writer.writeheader()
         for pool_row in rows:
@@ -430,10 +430,10 @@ def write_baselines_bundle(
                     "max_drawdown": result.max_drawdown,
                     "divergence_loss": result.pnl.divergence_loss,
                 })
-    (output_dir / "baselines.md").write_text(render_baselines(rows), encoding="utf-8")
+    (output_dir / "passive_baselines.md").write_text(render_passive_baselines(rows), encoding="utf-8")
 
 
-def render_baselines(rows: Sequence[PoolBaselines]) -> str:
+def render_passive_baselines(rows: Sequence[PoolPassiveBaselines]) -> str:
     """Render the passive panel as one readable Markdown table per pool."""
     lines = [
         "# Passive baselines",

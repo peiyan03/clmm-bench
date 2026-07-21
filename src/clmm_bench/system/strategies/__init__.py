@@ -1,8 +1,8 @@
-"""LP strategy taxonomy: the common interface plus baseline strategies.
+"""LP strategy taxonomy: the common interface plus the concrete strategy classes.
 
 :class:`Strategy` is the abstraction every strategy implements;
 :class:`PassiveStrategy` (wide, fixed) and :class:`ResetStrategy` (re-centring)
-are the current baselines. Further strategy classes (fixed-narrow, active, ...)
+are the classes implemented so far. Further strategy classes (fixed-narrow, active, ...)
 are added as sibling modules and exported here.
 """
 

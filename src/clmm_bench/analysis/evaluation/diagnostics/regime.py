@@ -130,7 +130,7 @@ def analyse_pool(
             rebalance_gas_cost=rebalance_gas_cost,
         )
         best = select_best(results, objective="total_return")
-        optimal_width = float(best.config.params["width"])
+        optimal_width = best.config.width
 
         # Re-run the winning config to get its records for PL + realised divergence.
         records = SimulationEngine(

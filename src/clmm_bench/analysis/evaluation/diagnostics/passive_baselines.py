@@ -24,7 +24,7 @@ from ..grid import as_strategy_specs, passive_baseline_grid
 
 
 @dataclass(frozen=True)
-class PoolBaselines:
+class PoolPassiveBaselines:
     """The passive panel for one pool over the full study window."""
 
     pool_key: str
@@ -33,7 +33,7 @@ class PoolBaselines:
     results: tuple
 
 
-def run_pool_baselines(
+def run_pool_passive_baselines(
     pool_key: str,
     start: str = "2023-07-01T00:00:00Z",
     end: str = "2026-06-01T00:00:00Z",
@@ -44,7 +44,7 @@ def run_pool_baselines(
     rebalance_gas_cost: float = 0.0,
     widths: Optional[Sequence[float]] = None,
     progress: Optional[Callable[[str], None]] = None,
-) -> PoolBaselines:
+) -> PoolPassiveBaselines:
     """Run every passive width over ``pool_key``'s full window in one pass.
 
     No folds and no selection: a passive position has nothing to select. The cost
@@ -77,7 +77,7 @@ def run_pool_baselines(
         max(results, key=lambda r: r.total_return).name,
         max(r.total_return for r in results),
     ))
-    return PoolBaselines(
+    return PoolPassiveBaselines(
         pool_key=pool_key,
         pool_label=pool_spec.label,
         bars=results[0].bars,

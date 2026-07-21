@@ -15,7 +15,7 @@ from typing import Callable, Mapping, Optional, Sequence
 from ...data._paths import default_data_dir
 from ._progress import emit as _emit
 from .capital import CapitalResolver
-from .diagnostics.baselines import PoolBaselines, run_pool_baselines
+from .diagnostics.passive_baselines import PoolPassiveBaselines, run_pool_passive_baselines
 from .diagnostics.dsr import PoolDSR, run_pool_dsr
 from .diagnostics.pbo import PoolPBO, run_pool_pbo
 from .diagnostics.pool_evaluation import PoolEvaluationSummary, build_grid, run_pool_evaluation
@@ -24,7 +24,7 @@ from .diagnostics.regime import WindowRow, analyse_pool
 from .selection import daily_return_matrix
 from .scope import MAIN_STUDY_POOLS, STUDY_END, STUDY_START
 
-ALL_DIAGNOSTICS = ("evaluation", "ranking", "pbo", "dsr", "regime", "baselines")
+ALL_DIAGNOSTICS = ("evaluation", "ranking", "pbo", "dsr", "regime", "passive_baselines")
 
 
 def _ranking_from_summaries(
@@ -63,7 +63,7 @@ class StudyResult:
     pbo: tuple
     dsr: tuple
     regime: tuple
-    baselines: tuple
+    passive_baselines: tuple
     config: dict
 
     def to_frames(self) -> dict:
@@ -82,7 +82,7 @@ class StudyResult:
                 "avg_oos_gap": s.avg_oos_gap,
                 "avg_oracle_return": s.avg_oracle_return,
                 "avg_oracle_gap": s.avg_oracle_gap,
-                "avg_baseline_gap": s.avg_baseline_gap,
+                "avg_fixed_reference_gap": s.avg_fixed_reference_gap,
                 "oracle_match_count": s.oracle_match_count,
                 "avg_rebalance_count": s.avg_rebalance_count,
                 "avg_max_drawdown": s.avg_max_drawdown,
@@ -90,7 +90,7 @@ class StudyResult:
             frames["fold_summary"] = pd.DataFrame([{
                 "pool": s.pool_key, "fold": f.fold, "selected_config": f.selected_name,
                 "train_return": f.train_return, "test_return": f.test_return,
-                "oos_gap": f.oos_gap, "oracle_gap": f.oracle_gap, "baseline_gap": f.baseline_gap,
+                "oos_gap": f.oos_gap, "oracle_gap": f.oracle_gap, "fixed_reference_gap": f.fixed_reference_gap,
                 "rebalance_count": f.rebalance_count, "max_drawdown": f.max_drawdown,
             } for s in self.evaluation for f in s.folds])
         if self.ranking:
@@ -113,8 +113,8 @@ class StudyResult:
             } for r in self.dsr])
         if self.regime:
             frames["regime_pl"] = pd.DataFrame([r.__dict__ for r in self.regime])
-        if self.baselines:
-            frames["baselines"] = pd.DataFrame([{
+        if self.passive_baselines:
+            frames["passive_baselines"] = pd.DataFrame([{
                 "pool": p.pool_key, "config": r.name, "bars": r.bars,
                 "total_return": r.total_return, "fee_income": r.fee_income,
                 "impermanent_loss": r.impermanent_loss,
@@ -122,7 +122,7 @@ class StudyResult:
                 "time_in_range": r.time_in_range,
                 "rebalance_count": r.rebalance_count,
                 "sharpe_ratio": r.sharpe_ratio, "max_drawdown": r.max_drawdown,
-            } for p in self.baselines for r in p.results])
+            } for p in self.passive_baselines for r in p.results])
         return frames
 
     def write(self, output_dir) -> Path:
@@ -144,8 +144,8 @@ class StudyResult:
             bundle.write_dsr_bundle(self.dsr, output_dir, self.config)
         if self.regime:
             bundle.write_regime_bundle(self.regime, output_dir, self.config)
-        if self.baselines:
-            bundle.write_baselines_bundle(self.baselines, output_dir, self.config)
+        if self.passive_baselines:
+            bundle.write_passive_baselines_bundle(self.passive_baselines, output_dir, self.config)
         return output_dir
 
 
@@ -182,7 +182,7 @@ def run_study(
         start=start, end=end, data_dir=data_dir, granularity=granularity,
     )
 
-    evaluation, pbo, dsr, regime, baselines, per_pool_capital = [], [], [], [], [], []
+    evaluation, pbo, dsr, regime, passive_baselines, per_pool_capital = [], [], [], [], [], []
     for index, pool in enumerate(pools, start=1):
         cap = resolver.resolve(pool)
         per_pool_capital.append(cap.as_config())
@@ -209,8 +209,8 @@ def run_study(
                 pbo.append(run_pool_pbo(pool, n_splits=n_splits, matrix=matrix, config_names=names))
             if "dsr" in want:
                 dsr.append(run_pool_dsr(pool, matrix=matrix, config_names=names))
-        if "baselines" in want:
-            baselines.append(run_pool_baselines(
+        if "passive_baselines" in want:
+            passive_baselines.append(run_pool_passive_baselines(
                 pool, start=start, end=end, data_dir=data_dir, granularity=granularity,
                 initial_capital=cap.initial_capital, rebalance_cost_pct=rebalance_cost_pct,
                 rebalance_gas_cost=cap.rebalance_gas_cost, progress=progress,
@@ -239,7 +239,7 @@ def run_study(
     return StudyResult(
         evaluation=tuple(evaluation), ranking=tuple(ranking),
         pbo=tuple(pbo), dsr=tuple(dsr), regime=tuple(regime),
-        baselines=tuple(baselines), config=config,
+        passive_baselines=tuple(passive_baselines), config=config,
     )
 
 

@@ -66,13 +66,13 @@ def flat_data_dir(tmp_path):
     return tmp_path
 
 
-def _baselines(data_dir, **kwargs):
+def _passive_baselines(data_dir, **kwargs):
     params = dict(
-        pools=(POOL,), diagnostics=("baselines",), data_dir=data_dir,
+        pools=(POOL,), diagnostics=("passive_baselines",), data_dir=data_dir,
         start=START, end=END, quick=True,
     )
     params.update(kwargs)
-    return run_study(**params).baselines[0]
+    return run_study(**params).passive_baselines[0]
 
 
 # --- the grid itself -------------------------------------------------------------
@@ -108,7 +108,7 @@ def test_passive_grid_validates_widths(widths):
 # --- behaviour of the diagnostic -------------------------------------------------
 
 def test_passive_never_rebalances_at_any_width(data_dir):
-    panel = _baselines(data_dir)
+    panel = _passive_baselines(data_dir)
 
     assert len(panel.results) == 8
     # The defining property. If any width rebalanced, it is not a passive baseline.
@@ -117,8 +117,8 @@ def test_passive_never_rebalances_at_any_width(data_dir):
 
 
 def test_passive_returns_are_immune_to_gas(data_dir):
-    free = _baselines(data_dir, gas_frac=0.0)
-    costly = _baselines(data_dir, gas_frac=0.05)
+    free = _passive_baselines(data_dir, gas_frac=0.0)
+    costly = _passive_baselines(data_dir, gas_frac=0.05)
 
     # Gas is charged per rebalance and passive never rebalances, so a 5% gas ratio
     # must not move a single number. This also proves the gas wiring reaches this
@@ -129,7 +129,7 @@ def test_passive_returns_are_immune_to_gas(data_dir):
 
 
 def test_wider_passive_stays_in_range_longer(data_dir):
-    by_name = {r.name: r for r in _baselines(data_dir).results}
+    by_name = {r.name: r for r in _passive_baselines(data_dir).results}
 
     # Monotone in width: a wider band cannot be exited sooner than a narrower one.
     widths = ["passive_w0.020", "passive_w0.100", "passive_w0.300", "passive_w0.500"]
@@ -139,7 +139,7 @@ def test_wider_passive_stays_in_range_longer(data_dir):
 
 
 def test_narrower_passive_is_more_capital_efficient_while_in_range(flat_data_dir):
-    by_name = {r.name: r for r in _baselines(flat_data_dir).results}
+    by_name = {r.name: r for r in _passive_baselines(flat_data_dir).results}
 
     # On a flat path every width holds its range for the whole run, which isolates the
     # concentration effect from the out-of-range penalty.
@@ -153,7 +153,7 @@ def test_narrower_passive_is_more_capital_efficient_while_in_range(flat_data_dir
 
 
 def test_wide_beats_narrow_once_the_price_trends_away(data_dir):
-    by_name = {r.name: r for r in _baselines(data_dir).results}
+    by_name = {r.name: r for r in _passive_baselines(data_dir).results}
 
     # The other half of the trade-off, and why concentration is not free: on a drifting
     # path the narrow band exits and stops earning, so its realised fee yield falls
@@ -162,8 +162,8 @@ def test_wide_beats_narrow_once_the_price_trends_away(data_dir):
     assert by_name["passive_w0.020"].capital_efficiency < by_name["passive_w0.500"].capital_efficiency
 
 
-def test_baselines_run_over_the_full_window_not_folds(data_dir):
-    panel = _baselines(data_dir)
+def test_passive_baselines_run_over_the_full_window_not_folds(data_dir):
+    panel = _passive_baselines(data_dir)
 
     # The whole 2026-01-01 -> 2026-04-01 window in one pass (end exclusive), not the
     # 1-month training slices the walk-forward evaluation would produce.
@@ -185,13 +185,13 @@ def test_passive_is_absent_from_the_searched_grid():
     assert not any(c.name.startswith("passive_") for c in grid)
 
 
-def test_requesting_baselines_computes_nothing_else(data_dir):
+def test_requesting_passive_baselines_computes_nothing_else(data_dir):
     result = run_study(
-        pools=(POOL,), diagnostics=("baselines",), data_dir=data_dir,
+        pools=(POOL,), diagnostics=("passive_baselines",), data_dir=data_dir,
         start=START, end=END, quick=True,
     )
 
-    assert result.baselines
+    assert result.passive_baselines
     assert not result.evaluation
     assert not result.pbo
     assert not result.dsr
@@ -203,11 +203,11 @@ def test_requesting_baselines_computes_nothing_else(data_dir):
 def test_bundle_writes_one_csv_row_per_width_and_a_readable_table(data_dir, tmp_path):
     out = tmp_path / "bundle"
     run_study(
-        pools=(POOL,), diagnostics=("baselines",), data_dir=data_dir,
+        pools=(POOL,), diagnostics=("passive_baselines",), data_dir=data_dir,
         start=START, end=END, quick=True,
     ).write(out)
 
-    with (out / "baselines.csv").open() as handle:
+    with (out / "passive_baselines.csv").open() as handle:
         rows = list(csv.DictReader(handle))
     assert len(rows) == 8
     assert [r["config"] for r in rows] == [c.name for c in passive_baseline_grid()]
@@ -216,7 +216,7 @@ def test_bundle_writes_one_csv_row_per_width_and_a_readable_table(data_dir, tmp_
     # Values must round-trip as numbers, not as repr of an object.
     assert float(rows[0]["total_return"]) == pytest.approx(float(rows[0]["total_return"]))
 
-    markdown = (out / "baselines.md").read_text()
+    markdown = (out / "passive_baselines.md").read_text()
     assert "# Passive baselines" in markdown
     assert POOL in markdown
     assert "passive_w0.500" in markdown
