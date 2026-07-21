@@ -5,7 +5,7 @@ import importlib.util
 from pathlib import Path
 
 
-RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "analyze_results.py"
+RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "dump" / "analyze_results.py"
 SPEC = importlib.util.spec_from_file_location("analyze_results", RUNNER_PATH)
 analyze_results = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(analyze_results)

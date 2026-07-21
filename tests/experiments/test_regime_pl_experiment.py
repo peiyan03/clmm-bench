@@ -5,7 +5,7 @@ import importlib.util
 from pathlib import Path
 
 
-RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "run_regime_pl.py"
+RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "dump" / "run_regime_pl.py"
 SPEC = importlib.util.spec_from_file_location("run_regime_pl", RUNNER_PATH)
 run_regime_pl = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(run_regime_pl)

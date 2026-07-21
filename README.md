@@ -38,7 +38,7 @@ python3 -m venv .venv
 
 # Run tests, then a quick end-to-end smoke of the audit runner
 .venv/bin/python -m pytest
-.venv/bin/python experiments/run_evaluation.py --quick --pool usdc_weth_005
+.venv/bin/python experiments/run_study.py --quick --pool usdc_weth_005
 
 # The simple passive-vs-reset comparison over one pool's history
 .venv/bin/python experiments/run_historical.py

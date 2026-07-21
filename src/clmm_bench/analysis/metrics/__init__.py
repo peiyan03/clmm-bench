@@ -27,7 +27,15 @@ from .settings import (
     periods_per_year_for_dataset,
     parse_dataset_name,
 )
-from .stats import pearson
+from .stats import (
+    average_ranks,
+    compound_return,
+    corr_pvalue,
+    lag1_autocorrelation,
+    partial_correlation,
+    pearson,
+    spearman,
+)
 from .returns import total_return, fee_income
 from .decomposition import PnLDecomposition, pnl_decomposition
 from .il import impermanent_loss
@@ -43,6 +51,7 @@ from .risk import volatility, sharpe_ratio, sortino_ratio, max_drawdown
 from .deflated_sharpe import (
     DSRResult,
     deflated_sharpe_ratio,
+    effective_n,
     expected_max_sharpe,
     per_observation_sharpe,
     return_moments,
@@ -59,6 +68,12 @@ __all__ = [
     "periods_per_year_for_dataset",
     "parse_dataset_name",
     "pearson",
+    "average_ranks",
+    "compound_return",
+    "corr_pvalue",
+    "lag1_autocorrelation",
+    "partial_correlation",
+    "spearman",
     # return / PnL
     "total_return",
     "fee_income",
@@ -81,6 +96,7 @@ __all__ = [
     # deflated Sharpe (multiple-testing correction)
     "DSRResult",
     "deflated_sharpe_ratio",
+    "effective_n",
     "expected_max_sharpe",
     "per_observation_sharpe",
     "return_moments",

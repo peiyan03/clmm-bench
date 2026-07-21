@@ -26,6 +26,15 @@ from math import log
 from typing import List, Sequence, Tuple
 
 
+def market_neutral(matrix: Sequence[Sequence[float]]) -> List[List[float]]:
+    """Subtract each row's cross-config mean -- removes the shared price factor."""
+    neutral = []
+    for row in matrix:
+        bar_mean = sum(row) / len(row)
+        neutral.append([value - bar_mean for value in row])
+    return neutral
+
+
 @dataclass(frozen=True)
 class PBOResult:
     """Outcome of a CSCV run.

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 
-RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "run_evaluation.py"
+RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "dump" / "run_evaluation.py"
 SPEC = importlib.util.spec_from_file_location("run_evaluation", RUNNER_PATH)
 run_evaluation = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(run_evaluation)

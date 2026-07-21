@@ -14,52 +14,74 @@ Shared study scope (pools + window) and the reset grid live in the library
 same five pools and window by default. Override per run with `--pool`, `--start`,
 `--end`, etc.
 
-## The study bundle (Chapter 5)
+## The study: one command
 
-The audit runners all write into one shared bundle directory. Run them in this order
-into `experiments/results/full_window`:
+`run_study.py` is the single entry point. It runs every diagnostic across all pools and
+writes the full bundle in one call. All the computation lives in
+`clmm_bench.analysis.evaluation.study_runner`, so this file (and a notebook) only
+orchestrate:
 
 ```bash
-# 1. Main runner: full-sample grid + walk-forward OOS, per pool
-python experiments/run_evaluation.py  --output-dir experiments/results/full_window
+# full study into one bundle, with live progress
+python experiments/run_study.py --output-dir experiments/results/final
 
-# 2. Ranking stability (post-processes the evaluation bundle; needs fold_grid_results.csv)
-python experiments/analyze_results.py --results-dir experiments/results/full_window
-
-# 3-5. The three overfitting diagnostics (each appends to the bundle)
-python experiments/run_pbo.py         --output-dir experiments/results/full_window   # E3 PBO / CSCV
-python experiments/run_dsr.py         --output-dir experiments/results/full_window   # E6 Deflated Sharpe
-python experiments/run_regime_pl.py   --output-dir experiments/results/full_window   # E7 Predictable Loss
-
-# 6. Freeze the six figures (needs the plot extra; reads the CSVs above)
-python experiments/make_figures.py    --results-dir experiments/results/full_window
+# gas sensitivity / stress sweep; assembles SUMMARY_diagnostics_vs_gas.csv in code
+python experiments/run_study.py --gas-sweep 0,0.0005,0.001,0.0025 \
+    --output-dir experiments/results/final_gas_sweep
 ```
 
-**Transaction-cost sensitivity:** `run_evaluation.py` accepts `--rebalance-cost-pct`
-(swap, default 0.0005) and `--rebalance-gas-cost` (fixed gas per rebalance, token1
-units, default 0.0). Sweep the gas value (e.g. `0`, `5`, `10`, `25` on the USDC pools)
-for the sensitivity check.
+Diagnostics are selectable with `--diagnostics` (comma list from
+`evaluation,ranking,pbo,dsr,regime`; default all five).
+
+From a Jupyter notebook (the only interaction is with the package):
+
+```python
+from clmm_bench.analysis.evaluation.study_runner import run_study, run_sweep, build_diagnostics_vs_gas
+res = run_study(quick=True, progress=print)   # live logging
+res.to_frames()["dsr"]                          # DataFrames for exploration
+res.write("experiments/results/my_run")         # persist the CSV/JSON/MD bundle
+```
+
+Then freeze the figures from the bundle (needs the `plot` extra):
+
+```bash
+python experiments/make_figures.py --results-dir experiments/results/final
+```
+
+**Transaction-cost sensitivity:** the study accepts `--rebalance-cost-pct` (swap,
+default 0.0005) and `--rebalance-gas-cost` (fixed gas per rebalance, token1 units,
+default 0.0). Use `--gas-sweep` for the sensitivity check.
 
 ## Quick / simple runs
 
 ```bash
-python experiments/run_evaluation.py --quick --pool usdc_weth_005   # fast smoke of the pipeline
-python experiments/run_historical.py                               # passive-vs-reset table, one pool
+python experiments/run_study.py --quick --pool usdc_weth_005   # fast smoke of the pipeline
+python experiments/run_historical.py                           # passive-vs-reset table, one pool
 ```
-
-Omit `--output-dir` on a runner and it writes to a timestamped subfolder under
-`experiments/results/<runner>/`.
 
 ## Runners
 
 | Runner | What it does | Key output |
 |--------|--------------|------------|
-| `run_evaluation.py` | Grid + walk-forward OOS over all study pools (the main runner) | `cross_pool_summary.csv`, `fold_grid_results.csv` |
-| `analyze_results.py` | Spearman train/test ranking stability from an evaluation bundle | `ranking_stability.csv` |
-| `run_pbo.py` | E3 — Probability of Backtest Overfitting via CSCV | `pbo.csv` |
-| `run_dsr.py` | E6 — Deflated Sharpe Ratio of each pool's grid winner | `dsr.csv` |
-| `run_regime_pl.py` | E7 — regime-conditioned optimal width + Predictable Loss | `regime_pl.csv`, `regime_summary.csv` |
-| `make_figures.py` | Renders the six Chapter-5 figures from the CSVs above | `figures/*.png` |
-| `run_historical.py` | Simple passive-vs-reset comparison over one pool | stdout table |
+| `run_study.py` | The whole study: grid + walk-forward OOS, ranking stability, PBO, DSR, regime PL | full bundle (CSV/JSON/MD) |
+| `make_figures.py` | Renders the six Chapter-5 figures from a bundle's CSVs | `figures/*.png` |
+| `run_historical.py` | Passive-vs-reset comparison over one pool (auxiliary, not part of the study) | stdout table |
 
-`experiments/results/` is git-ignored; `full_window/` is the live study bundle.
+## Result bundles
+
+`experiments/results/` is git-ignored. Live bundles:
+
+| Bundle | Status |
+|--------|--------|
+| `final/` | **Canonical** — the Chapter-5 tables and figures come from here |
+| `final_gas_sweep/` | **Canonical** — gas sensitivity (4 levels: 0, 0.0005, 0.001, 0.0025) |
+| `dump/` | Superseded; do **not** cite numbers from these |
+
+## `dump/`
+
+`experiments/dump/` holds the per-runner CLIs that `run_study.py` superseded
+(`run_evaluation.py`, `analyze_results.py`, `run_pbo.py`, `run_dsr.py`,
+`run_regime_pl.py`). They are thin wrappers over the *same* library functions the study
+calls, so their output is byte-comparable — they are kept only because
+`tests/experiments/` still exercises the underlying functions through them, and
+`study_runner.py` has no direct test coverage yet. Do not add new work here.

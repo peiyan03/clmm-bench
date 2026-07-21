@@ -127,6 +127,35 @@ class CapitalResolver:
     WETH's USD price is computed once, lazily, and cached.
     """
 
+    @classmethod
+    def from_values(
+        cls,
+        *,
+        capital_usd: float = 10_000.0,
+        gas_frac: float = 0.0,
+        capital: Optional[float] = None,
+        rebalance_gas_cost: Optional[float] = None,
+        start: str,
+        end: str,
+        data_dir: Optional[Path] = None,
+        granularity: str = "hour",
+    ) -> "CapitalResolver":
+        """Build a resolver from plain values (CLI-style names), no argparse.
+
+        ``capital`` / ``rebalance_gas_cost`` are the token1 overrides; leave them
+        ``None`` to resolve from ``capital_usd`` + ``gas_frac`` per pool.
+        """
+        return cls(
+            capital_usd=capital_usd,
+            gas_frac=gas_frac,
+            capital_override=capital,
+            gas_override=rebalance_gas_cost,
+            start=start,
+            end=end,
+            data_dir=data_dir,
+            granularity=granularity,
+        )
+
     def __init__(
         self,
         *,

@@ -3,7 +3,31 @@
 import pytest
 
 from clmm_bench import Pool, ResetStrategy, SyntheticGBMSource
-from clmm_bench.analysis.evaluation import as_strategy_specs, compare_strategies, reset_strategy_grid
+from clmm_bench.analysis.evaluation import (
+    as_strategy_specs,
+    compare_strategies,
+    default_reset_grid,
+    relative_reset_grid,
+    reset_strategy_grid,
+)
+
+
+def test_default_reset_grid_is_forty_live_configs():
+    grid = default_reset_grid()
+    assert len(grid) == 40
+    assert len({config.name for config in grid}) == 40  # all distinct, no duplicates
+    # Every non-exit config's threshold binds strictly before the range exits, so
+    # none collapses onto its _exit twin (the R-5 dead-cell pattern is gone).
+    for config in grid:
+        threshold = config.params["rebalance_threshold"]
+        if threshold is not None:
+            width = config.params["width"]
+            assert threshold < width / (1.0 + width)
+
+
+def test_relative_reset_grid_rejects_out_of_range_fraction():
+    with pytest.raises(ValueError):
+        relative_reset_grid([0.1], [1.0])
 
 
 def test_reset_strategy_grid_is_cartesian_product_with_stable_names():

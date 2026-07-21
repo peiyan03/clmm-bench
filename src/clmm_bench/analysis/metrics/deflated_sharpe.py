@@ -34,12 +34,31 @@ enters the variance term and multiplies ``sqrt(T-1)``. Moments use the biased
 import math
 from dataclasses import dataclass
 from statistics import NormalDist
-from typing import Sequence, Tuple
+from typing import Sequence, Tuple, Optional
+
+from .stats import pearson
 
 #: Euler-Mascheroni constant.
 GAMMA = 0.5772156649015328606
 
 _NORMAL = NormalDist()
+
+
+def effective_n(series: Sequence[Sequence[float]]) -> float:
+    """Effective independent trial count from the configs' mean pairwise correlation.
+
+    ``N_eff = 1 + (N-1)(1 - rho_bar)`` clamped to ``[1, N]``. Highly collinear
+    grids (rho_bar -> 1) collapse to ~1 effective trial; independent ones keep N.
+    """
+    n = len(series)
+    if n < 2:
+        return float(n)
+    corrs = [
+        pearson(series[i], series[j])
+        for i in range(n) for j in range(i + 1, n)
+    ]
+    rho_bar = max(0.0, sum(corrs) / len(corrs)) if corrs else 0.0
+    return max(1.0, min(float(n), 1.0 + (n - 1) * (1.0 - rho_bar)))
 
 
 @dataclass(frozen=True)

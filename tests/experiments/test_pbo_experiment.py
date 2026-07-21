@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 
-RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "run_pbo.py"
+RUNNER_PATH = Path(__file__).parents[2] / "experiments" / "dump" / "run_pbo.py"
 SPEC = importlib.util.spec_from_file_location("run_pbo", RUNNER_PATH)
 run_pbo = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(run_pbo)
