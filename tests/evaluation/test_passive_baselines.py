@@ -16,6 +16,8 @@ from clmm_bench.analysis.evaluation.grid import passive_baseline_grid
 POOL = "dai_usdc_001"
 START = "2026-01-01"
 END = "2026-04-01"
+# 90 days x 24h, end-exclusive: the gap-free hourly calendar the reindex rebuilds.
+FULL_WINDOW_BARS = 2160
 
 
 def _write_hourly_fixture(path, price_start: float = 1.0) -> None:
@@ -54,9 +56,48 @@ def _write_flat_fixture(path) -> None:
     ).to_parquet(path)
 
 
+def _write_gapped_fixture(path, drop_every: int = 10) -> int:
+    """A drifting path with quiet hours missing, as the real pool files have.
+
+    Returns the number of in-window rows actually written. Only interior hours are
+    dropped: ``_reindex_hourly`` rebuilds the calendar between the file's own first
+    and last timestamp, so dropping either end would shorten the reindexed result
+    too and the test could no longer tell the two paths apart.
+    """
+    import pandas as pd
+
+    ts = pd.date_range("2026-01-01T00:00:00Z", "2026-04-01T00:00:00Z", freq="h")
+    prices = [
+        1.0 * (1.0 + 0.0004 * i + 0.01 * ((i % 24) - 12) / 12.0)
+        for i in range(len(ts))
+    ]
+    frame = pd.DataFrame(
+        {
+            "ts": ts,
+            "price_close": prices,
+            "volume_numeraire": [100_000.0] * len(ts),
+            "liquidity_close": [1e21] * len(ts),
+        }
+    )
+    interior = (frame.index % drop_every == 0) & (frame.index > 0) & (frame.index < len(frame) - 1)
+    frame = frame[~interior].reset_index(drop=True)
+    frame.to_parquet(path)
+    return int((frame["ts"] < pd.Timestamp(END, tz="UTC")).sum())
+
+
 @pytest.fixture
 def data_dir(tmp_path):
     _write_hourly_fixture(tmp_path / f"{POOL}_hour.parquet")
+    return tmp_path
+
+
+@pytest.fixture
+def gapped_data_dir(tmp_path):
+    raw_bars = _write_gapped_fixture(tmp_path / f"{POOL}_hour.parquet")
+    # Guard the guard: if the fixture were gapless, the reindex test below would
+    # pass whether or not the runner reindexes, which is exactly how this bug
+    # survived the original suite.
+    assert raw_bars < FULL_WINDOW_BARS
     return tmp_path
 
 
@@ -73,6 +114,16 @@ def _passive_baselines(data_dir, **kwargs):
     )
     params.update(kwargs)
     return run_study(**params).passive_baselines[0]
+
+
+def _evaluation(data_dir, **kwargs):
+    params = dict(
+        pools=(POOL,), diagnostics=("evaluation",), data_dir=data_dir,
+        start=START, end=END, quick=True,
+        train_months=1, test_months=1, n_splits=4,
+    )
+    params.update(kwargs)
+    return run_study(**params).evaluation[0]
 
 
 # --- the grid itself -------------------------------------------------------------
@@ -173,6 +224,26 @@ def test_passive_baselines_run_over_the_full_window_not_folds(data_dir):
 
 
 # --- the guard on Chapter 5 ------------------------------------------------------
+
+def test_passive_is_simulated_on_the_same_bar_grid_as_the_reset_family(gapped_data_dir):
+    """Passive and reset must replay the identical hourly calendar.
+
+    Chapter 5 sets the passive panel against the searched reset grid, so the two
+    families have to see the same bars. The hourly reindex inserts the pool's
+    missing quiet hours; a runner that omits it replays the raw rows instead and
+    silently compares the two families over different windows -- different bar
+    counts, different volatility, and a different entry price for a position that
+    never rebalances. This fixture has gaps precisely so that omission is visible.
+    """
+    passive = _passive_baselines(gapped_data_dir)
+    evaluation = _evaluation(gapped_data_dir)
+
+    assert passive.bars == evaluation.bars
+    # Pin the value, not just the equality: both stages must land on the rebuilt
+    # calendar. Equality alone would still hold if both paths dropped the reindex.
+    assert passive.bars == FULL_WINDOW_BARS
+    assert all(r.bars == FULL_WINDOW_BARS for r in passive.results)
+
 
 def test_passive_is_absent_from_the_searched_grid():
     grid = default_reset_grid()

@@ -56,12 +56,24 @@ def run_pool_passive_baselines(
     configs = passive_baseline_grid() if widths is None else passive_baseline_grid(widths)
     _emit(progress, "  passive baselines: {} widths...".format(len(configs)))
 
+    # Only the hourly cadence gets the D-018 quiet-hour reindex. Expanding a
+    # daily file onto an hourly grid would fabricate ~23 zero-volume ffilled bars
+    # per real bar and then mismatch the filename-derived periods_per_year.
+    #
+    # This must match the reset-family runners (pool_evaluation, selection,
+    # regime) exactly. Passive results are reported alongside the searched grid,
+    # so both families have to be simulated over the same bar index. Omitting it
+    # silently replays the raw rows instead of the gap-free hourly calendar,
+    # which changes the bar count, the volatility and the entry price.
+    reindex = "hour" if granularity == "hour" else None
+
     def source_factory() -> HistoricalParquetSource:
         return HistoricalParquetSource(
             str(path),
             liquidity_scale=getattr(pool_spec, "liquidity_scale", 1.0),
             start=start,
             end=end,
+            reindex=reindex,
         )
 
     results = compare_strategies(
