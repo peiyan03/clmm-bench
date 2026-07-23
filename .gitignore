@@ -1,7 +1,9 @@
 # ── Project data ────────────────
-/data
+/data/raw/
+/data/others
 /results
-/experiments/results
+/experiments/results/dump/
+/docs/
 
 # ── Throwaway smoke-test result bundles (keep full_window as the committed evidence)
 /experiments/results/*_smoke/

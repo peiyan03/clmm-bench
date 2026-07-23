@@ -1,8 +1,8 @@
 # Analysis layer
 
-Turns simulation runs into results. This is where the dissertation's contribution lives:
-the strategies below it are the literature's, but the question of *whether selecting among
-them works* is asked here.
+Turns simulation runs into results. This is where the core question is answered: the
+strategies below it are standard, but *whether selecting among them works out of sample* is
+asked here.
 
 Nothing in this layer prints, plots on import, or writes files as a side effect. Drivers
 accept an optional `progress` callable and route messages through it; the caller decides
@@ -74,7 +74,7 @@ window), `capital.py` (USD → per-pool token1 capital and gas), `grid.py` (the 
 configurations), `comparison.py` and `selection.py` (running and scoring), `walk_forward.py`
 (the train/test schedule), `regimes.py` (regime labels).
 
-### The rule that protects the reported numbers
+### The rule that protects the canonical results
 
 **The searched grid is 40 reset configurations. Passive is reported, never selected.**
 
@@ -94,9 +94,8 @@ configuration silently duplicates its never-rebalancing twin.
 `bundle.py` writes every CSV, JSON and Markdown artifact; `tables.py` renders the readable
 metric panel; `plots.py` holds the six figures behind the optional `[plot]` extra.
 
-**Convention worth preserving:** CSVs are written with the `csv` module, never
-`DataFrame.to_csv`. Bundles are compared byte for byte between runs to prove a refactor
-changed no result, and the two writers do not produce identical bytes.
+**Convention:** CSVs are written with the `csv` module (not `DataFrame.to_csv`) so output is
+stable and identical across runs.
 
 ## Tests
 

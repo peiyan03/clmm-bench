@@ -15,9 +15,6 @@ of ``[low, high]`` with ``[lower, upper]`` divided by the bar's span ``high-low`
 When they are not, it collapses to an all-or-nothing check on the close price --
 the original close-only behaviour, and what synthetic data and quiet (zero-volume)
 reindexed hours use.
-
-This intentionally simple assumption is isolated here so it can be refined -- and
-sensitivity-tested against bar granularity -- without touching the engine loop.
 """
 
 from ...core.market import MarketState

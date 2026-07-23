@@ -1,3 +1,5 @@
+"""Passive strategy: open a fixed range around the initial price and never rebalance."""
+
 from typing import Optional
 
 from ...core.market import MarketState

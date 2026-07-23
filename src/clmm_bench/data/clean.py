@@ -71,8 +71,6 @@ def flag_price_spikes(
     median is robust to the isolated spikes themselves; the swap gate protects a
     genuine fast move (which occurs in a busy hour) from being flagged.
     """
-    import pandas as pd
-
     close = frame["price_close"]
     median = close.rolling(window, center=True, min_periods=SPIKE_MIN_PERIODS).median()
     deviation = (close - median).abs() / median

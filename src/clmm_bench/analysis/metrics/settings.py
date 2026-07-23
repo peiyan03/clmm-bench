@@ -1,3 +1,5 @@
+"""Annualisation constants: bars per year for each data frequency."""
+
 from pathlib import Path
 
 # Bars per year for each supported frequency. Sub-day units use the 24/7/365

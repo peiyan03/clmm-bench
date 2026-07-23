@@ -19,7 +19,7 @@ from ....data._paths import data_path_for_pool
 from ....data.historical import HistoricalParquetSource
 from ....data.pools import get_pool
 from ...metrics import periods_per_year_for_dataset
-from ..comparison import StrategyResult, compare_strategies
+from ..comparison import compare_strategies
 from ..grid import as_strategy_specs, passive_baseline_grid
 
 
@@ -56,7 +56,7 @@ def run_pool_passive_baselines(
     configs = passive_baseline_grid() if widths is None else passive_baseline_grid(widths)
     _emit(progress, "  passive baselines: {} widths...".format(len(configs)))
 
-    # Only the hourly cadence gets the D-018 quiet-hour reindex. Expanding a
+    # Only the hourly cadence gets the quiet-hour reindex. Expanding a
     # daily file onto an hourly grid would fabricate ~23 zero-volume ffilled bars
     # per real bar and then mismatch the filename-derived periods_per_year.
     #

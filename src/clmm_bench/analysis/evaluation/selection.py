@@ -1,3 +1,6 @@
+"""In-sample strategy selection: score configurations, pick the best, and build
+the daily-return matrix the diagnostics consume."""
+
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path

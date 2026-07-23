@@ -14,10 +14,6 @@ A position is defined by a liquidity amount ``L`` and a price range
 ``[lower, upper)`` with ``lower < upper``. The position is *in range* (earning
 fees) only while ``lower <= price < upper``. Ranges are modelled in continuous
 price and are not snapped to a pool's tick spacing.
-
-References
-----------
-Adams et al. (2021), Uniswap v3 Core; Elsts (2021), Liquidity Math in Uniswap v3.
 """
 
 import math
@@ -61,7 +57,7 @@ def position_amounts(
     * ``lower < price < upper`` -- in range: a mix of both tokens.
     * ``price >= upper`` -- above the range: entirely token1.
 
-    Uses the standard closed-form Uniswap v3 reserve formulas (Elsts, 2021),
+    Uses the standard closed-form Uniswap v3 reserve formulas,
     expressed in terms of square-root prices.
     """
     if liquidity < 0:

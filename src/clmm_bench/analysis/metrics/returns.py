@@ -1,3 +1,5 @@
+"""Return metrics: total return and cumulative fee income."""
+
 from typing import Sequence
 
 from ...system.engine import StepRecord
