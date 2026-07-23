@@ -116,7 +116,7 @@ python3 -m venv .venv
 
 # Just the passive baselines (the narrow-vs-wide trade-off, no grid search)
 .venv/bin/python experiments/run_study.py --pool usdc_weth_005 \
-    --diagnostics baselines --output-dir /tmp/baselines
+    --diagnostics passive_baselines --output-dir /tmp/baselines
 ```
 
 To reproduce the reported results exactly, install the pinned environment they were
@@ -127,7 +127,7 @@ generated on instead of the declared ranges:
 .venv/bin/python -m pip install -e . --no-deps
 ```
 
-Every run writes a bundle of CSV/JSON/Markdown artifacts. `baselines.md` shows the
+Every run writes a bundle of CSV/JSON/Markdown artifacts. `passive_baselines.md` shows the
 trade-off the framework exists to measure — passive positions held over three years of
 ETH/USDC 0.05%, at $10,000, never rebalanced:
 
@@ -146,6 +146,19 @@ Concentrating into a ±2% band leaves it in range only 3% of the time, so it ear
 total than a ±50% band despite being far more concentrated while active. That tension —
 concentration against range exit — is what the reset strategies and the selection audit
 are about.
+
+The bundle reports **two distinct controls**, and they answer different questions:
+
+- **passive baseline** (`passive_baselines.csv`) — never-rebalanced positions, a *different*
+  strategy family held deliberately outside the searched grid. Answers: *was rebalancing at
+  all worth it?*
+- **fixed reference** (`fixed_reference_gap` in `fold_summary.csv`) — the untuned config
+  `reset_w0.100_exit`, a *member* of the searched grid. Answers: *was tuning the reset
+  parameters worth it?*
+
+`reset_w0.100_exit` is not passive — `_exit` means it re-centres whenever price leaves the
+range, which on volatile pools is over a hundred rebalances. See
+[`experiments/README.md`](experiments/README.md#two-controls-two-different-questions).
 
 ## Reproducing the results
 
@@ -302,7 +315,7 @@ written into each bundle's `config.json`.
 ## Status and limitations
 
 Complete for the dissertation: engine and v3 math, Dune ingestion and cleaning, the full
-metric panel, walk-forward selection with oracle and naive-default comparisons, PBO, DSR,
+metric panel, walk-forward selection with oracle and fixed-reference comparisons, PBO, DSR,
 rank stability, regime classification, Predictable Loss, the gas ladder, and passive
 baselines — all reachable from one command.
 

@@ -6,6 +6,7 @@ Colours: the Okabe-Ito colourblind-safe palette, one fixed hue per pool.
 """
 
 import textwrap
+import math
 from pathlib import Path
 
 import matplotlib
@@ -18,9 +19,9 @@ import pandas as pd
 POOL_ORDER = [
     "dai_usdc_001",
     "wsteth_weth_001",
-    "usdc_weth_005",
-    "usdc_weth_030",
     "wbtc_weth_005",
+    "usdc_weth_030",
+    "usdc_weth_005",
 ]
 POOL_LABEL = {
     "dai_usdc_001": "DAI/USDC\n0.01%",
@@ -93,8 +94,8 @@ def fig_pbo(results_dir: Path, out: Path) -> None:
     labels = [POOL_LABEL[p] for p in df["pool"]]
     fig, ax = plt.subplots(figsize=(8, 4.5))
     w = 0.38
-    b1 = ax.bar([i - w / 2 for i in x], df["pbo_mean"], w, color="#0072B2", label="PBO (mean, selection-consistent)")
-    b2 = ax.bar([i + w / 2 for i in x], df["pbo_sharpe_neutral"], w, color="#E69F00", label="PBO (Sharpe, beta-neutral)")
+    b1 = ax.bar([i - w / 2 for i in x], df["pbo_mean"], w, color="#0072B2", label="PBO (mean daily return)")
+    b2 = ax.bar([i + w / 2 for i in x], df["pbo_sharpe_neutral"], w, color="#E69F00", label="PBO (Sharpe, cross-config demeaned)")
     ax.axhline(0.5, color=MUTED, ls="--", lw=1.2)
     ax.text(len(df) - 0.5, 0.52, "coin flip (0.5)", fontsize=8, color=MUTED, ha="right")
     _bar_labels(ax, b1)
@@ -105,7 +106,7 @@ def fig_pbo(results_dir: Path, out: Path) -> None:
     ax.set_ylabel("Probability of Backtest Overfitting")
     ax.set_title("PBO / CSCV by pool (complement to walk-forward)")
     ax.legend(frameon=False, fontsize=9, loc="upper left")
-    _save(fig, out, "CLMM-Bench, 2023-07..2026-06, daily returns, S=16, 30-config reset grid. CSCV is exchangeable-time; read with walk-forward.")
+    _save(fig, out, "CLMM-Bench, 2023-07..2026-06, daily returns, S=16, 40-config reset grid. Read CSCV together with chronological walk-forward evidence.")
 
 
 def fig_dsr(results_dir: Path, out: Path) -> None:
@@ -114,7 +115,7 @@ def fig_dsr(results_dir: Path, out: Path) -> None:
     w = 0.38
     fig, ax = plt.subplots(figsize=(8.5, 4.5))
     b1 = ax.bar([i - w / 2 for i in x], df["deflated_sharpe_ratio"], w,
-                color="#0072B2", label="DSR (N=30 trials)")
+                color="#0072B2", label="DSR (N=40 trials)")
     b2 = ax.bar([i + w / 2 for i in x], df["deflated_sharpe_ratio_effective_n"], w,
                 color="#56B4E9", label="DSR (effective N)")
     ax.axhline(0.95, color=MUTED, ls="--", lw=1.2)
@@ -146,7 +147,7 @@ def fig_ranking_stability(results_dir: Path, out: Path) -> None:
     ax.set_xticklabels([POOL_LABEL[p] for p in present])
     ax.set_ylabel("Spearman train vs test rank correlation")
     ax.set_title("Walk-forward ranking stability across folds")
-    _save(fig, out, "Per-fold Spearman of the 30-config ranking, train vs test. Diamond = mean; box = IQR. 6m train / 3m test, monthly step.")
+    _save(fig, out, "Per-fold Spearman of the 40-config ranking, train vs test. Diamond = mean; box = IQR. 6m train / 3m test, monthly step.")
 
 
 def fig_cost_of_overfitting(results_dir: Path, out: Path) -> None:
@@ -165,9 +166,9 @@ def fig_cost_of_overfitting(results_dir: Path, out: Path) -> None:
     ax.set_xticks(list(x))
     ax.set_xticklabels([POOL_LABEL[p] for p in df["pool"]])
     ax.set_ylabel("Average fold return (%)")
-    ax.set_title("Cost of overfitting: in-sample vs out-of-sample vs oracle")
+    ax.set_title("Walk-forward in-sample, selected OOS and oracle returns")
     ax.legend(frameon=False, fontsize=9)
-    _save(fig, out, "Walk-forward folds; the in-sample -> OOS drop and the gap to the fold oracle are the cost of parameter selection.")
+    _save(fig, out, "The train-to-OOS change also reflects different market windows. The selected-to-oracle gap compares the same OOS window and isolates selection shortfall.")
 
 
 def fig_pl_vs_divergence(results_dir: Path, out: Path) -> None:
@@ -197,30 +198,37 @@ def fig_pl_vs_divergence(results_dir: Path, out: Path) -> None:
 
 
 def fig_optimal_width_regime(results_dir: Path, out: Path) -> None:
-    df = pd.read_csv(results_dir / "regime_summary.csv")
+    df = pd.read_csv(results_dir / "regime_pl.csv")
     sig = pd.read_csv(results_dir / "regime_significance.csv").set_index("pool") \
         if (results_dir / "regime_significance.csv").is_file() else None
     present = [p for p in POOL_ORDER if p in set(df["pool"])]
-    regimes = ["bull", "chop", "bear"]
-    x = range(len(present))
-    w = 0.26
-    fig, ax = plt.subplots(figsize=(9, 4.8))
-    for k, regime in enumerate(regimes):
-        vals = []
-        for p in present:
-            row = df[(df["pool"] == p) & (df["label"] == regime)]
-            vals.append(float(row["mean_optimal_width"].iloc[0]) if not row.empty else 0.0)
-        ax.bar([i + (k - 1) * w for i in x], vals, w, color=REGIME_COLOR[regime], label=regime)
-    ax.set_xticks(list(x))
-    ax.set_xticklabels([POOL_LABEL[p] for p in present])
-    ax.set_ylabel("Mean in-sample optimal half-width")
-    ax.set_title("Optimal width widens with volatility (the width~volatility trend is the robust signal)")
-    ax.legend(frameon=False, fontsize=9, title="regime", loc="upper left")
-    note = "Width maximising in-sample return per window, by Theil-Sen label. width~log(variance): "
-    if sig is not None:
-        note += "; ".join("{} r={:+.2f}".format(POOL_LABEL[p].split("\n")[0], sig.loc[p, "width_logrv_corr"])
-                          for p in present if p in sig.index)
-    _save(fig, out, note + ". Discrete regime-label spread is borderline (perm p~0.06).")
+    fig, ax = plt.subplots(figsize=(8.5, 5))
+    for p in present:
+        sub = df[(df["pool"] == p) & (df["realized_variance"] > 0)].copy()
+        if sub.empty:
+            continue
+        xs = [math.log(value) for value in sub["realized_variance"]]
+        ys = list(sub["optimal_width"])
+        corr = sig.loc[p, "width_logrv_corr"] if sig is not None and p in sig.index else float("nan")
+        label = "{}  (r={:+.2f})".format(POOL_LABEL[p].replace("\n", " "), corr)
+        ax.scatter(xs, ys, s=30, color=POOL_COLOR[p], alpha=0.62,
+                   edgecolor="white", linewidth=0.4, label=label)
+
+        x_mean = sum(xs) / len(xs)
+        y_mean = sum(ys) / len(ys)
+        denom = sum((x - x_mean) ** 2 for x in xs)
+        if denom > 0.0:
+            slope = sum((x - x_mean) * (y - y_mean) for x, y in zip(xs, ys)) / denom
+            intercept = y_mean - slope * x_mean
+            line_x = sorted((min(xs), max(xs)))
+            ax.plot(line_x, [intercept + slope * x for x in line_x],
+                    color=POOL_COLOR[p], lw=1.5, alpha=0.9)
+
+    ax.set_xlabel("Log in-range-weighted realised variance")
+    ax.set_ylabel("Window-optimal relative half-width")
+    ax.set_title("Window-optimal width and realised variance")
+    ax.legend(frameon=False, fontsize=7.5, loc="best")
+    _save(fig, out, "Each point is one non-overlapping monthly window; lines are descriptive linear fits. Trend labels do not enter the fit or strategy selection, and no per-pool label-permutation test is significant (all p >= 0.20).")
 
 
 FIGURES = [
@@ -229,7 +237,7 @@ FIGURES = [
     ("fig3_ranking_stability.png", fig_ranking_stability, "ranking_stability.csv"),
     ("fig4_cost_of_overfitting.png", fig_cost_of_overfitting, "cross_pool_summary.csv"),
     ("fig5_pl_vs_divergence.png", fig_pl_vs_divergence, "regime_pl.csv"),
-    ("fig6_optimal_width_regime.png", fig_optimal_width_regime, "regime_summary.csv"),
+    ("fig6_optimal_width_regime.png", fig_optimal_width_regime, "regime_pl.csv"),
 ]
 
 

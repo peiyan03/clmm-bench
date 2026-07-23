@@ -4,9 +4,11 @@ import pytest
 
 from clmm_bench import Pool, ResetStrategy, SyntheticGBMSource
 from clmm_bench.analysis.evaluation import (
+    StrategyConfig,
     as_strategy_specs,
     compare_strategies,
     default_reset_grid,
+    passive_baseline_grid,
     relative_reset_grid,
 )
 
@@ -22,6 +24,21 @@ def test_default_reset_grid_is_forty_live_configs():
         if threshold is not None:
             width = config.params["width"]
             assert threshold < width / (1.0 + width)
+
+
+def test_width_property_narrows_the_optional_params_mapping():
+    # params is Optional[float] only because _exit configs carry threshold=None;
+    # width is never None, so .width hands call sites a plain float instead of an
+    # unchecked float(params["width"]).
+    for config in list(default_reset_grid()) + list(passive_baseline_grid()):
+        assert isinstance(config.width, float)
+        assert config.width == config.params["width"]
+
+
+def test_width_property_rejects_a_config_built_without_a_width():
+    orphan = StrategyConfig(name="no_width", params={"width": None}, make_strategy=lambda: None)
+    with pytest.raises(ValueError, match="no_width"):
+        orphan.width
 
 
 def test_relative_reset_grid_rejects_out_of_range_fraction():

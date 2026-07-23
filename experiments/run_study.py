@@ -40,7 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--pool", action="append", choices=sorted(POOL_REGISTRY),
                         help="pool key; repeatable (default: 5 main pools)")
     parser.add_argument("--diagnostics", default=",".join(ALL_DIAGNOSTICS),
-                        help="comma list from evaluation,ranking,pbo,dsr,regime")
+                        help="comma list from " + ",".join(ALL_DIAGNOSTICS))
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--granularity", default="hour", choices=["hour", "day"])
     parser.add_argument("--start", default=STUDY_START)

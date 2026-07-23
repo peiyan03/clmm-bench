@@ -2,7 +2,7 @@
 
 The folds are consumed by :func:`clmm_bench.analysis.evaluation.pool_evaluation.
 run_pool_evaluation`, which runs the whole grid on each fold so it can report
-oracle and baseline gaps alongside the selected config.
+oracle and fixed-reference gaps alongside the selected config.
 """
 
 from dataclasses import dataclass

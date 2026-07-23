@@ -24,7 +24,7 @@ from ..grid import as_strategy_specs, passive_baseline_grid
 
 
 @dataclass(frozen=True)
-class PoolBaselines:
+class PoolPassiveBaselines:
     """The passive panel for one pool over the full study window."""
 
     pool_key: str
@@ -33,7 +33,7 @@ class PoolBaselines:
     results: tuple
 
 
-def run_pool_baselines(
+def run_pool_passive_baselines(
     pool_key: str,
     start: str = "2023-07-01T00:00:00Z",
     end: str = "2026-06-01T00:00:00Z",
@@ -44,7 +44,7 @@ def run_pool_baselines(
     rebalance_gas_cost: float = 0.0,
     widths: Optional[Sequence[float]] = None,
     progress: Optional[Callable[[str], None]] = None,
-) -> PoolBaselines:
+) -> PoolPassiveBaselines:
     """Run every passive width over ``pool_key``'s full window in one pass.
 
     No folds and no selection: a passive position has nothing to select. The cost
@@ -56,12 +56,24 @@ def run_pool_baselines(
     configs = passive_baseline_grid() if widths is None else passive_baseline_grid(widths)
     _emit(progress, "  passive baselines: {} widths...".format(len(configs)))
 
+    # Only the hourly cadence gets the D-018 quiet-hour reindex. Expanding a
+    # daily file onto an hourly grid would fabricate ~23 zero-volume ffilled bars
+    # per real bar and then mismatch the filename-derived periods_per_year.
+    #
+    # This must match the reset-family runners (pool_evaluation, selection,
+    # regime) exactly. Passive results are reported alongside the searched grid,
+    # so both families have to be simulated over the same bar index. Omitting it
+    # silently replays the raw rows instead of the gap-free hourly calendar,
+    # which changes the bar count, the volatility and the entry price.
+    reindex = "hour" if granularity == "hour" else None
+
     def source_factory() -> HistoricalParquetSource:
         return HistoricalParquetSource(
             str(path),
             liquidity_scale=getattr(pool_spec, "liquidity_scale", 1.0),
             start=start,
             end=end,
+            reindex=reindex,
         )
 
     results = compare_strategies(
@@ -77,7 +89,7 @@ def run_pool_baselines(
         max(results, key=lambda r: r.total_return).name,
         max(r.total_return for r in results),
     ))
-    return PoolBaselines(
+    return PoolPassiveBaselines(
         pool_key=pool_key,
         pool_label=pool_spec.label,
         bars=results[0].bars,

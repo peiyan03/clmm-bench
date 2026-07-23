@@ -191,4 +191,4 @@ def test_build_diagnostics_vs_gas_has_one_row_per_pool_and_level(data_dir):
 
 def test_all_diagnostics_constant_matches_the_documented_set():
     # The CLI advertises this list in --diagnostics help; keep them in step.
-    assert ALL_DIAGNOSTICS == ("evaluation", "ranking", "pbo", "dsr", "regime", "baselines")
+    assert ALL_DIAGNOSTICS == ("evaluation", "ranking", "pbo", "dsr", "regime", "passive_baselines")
