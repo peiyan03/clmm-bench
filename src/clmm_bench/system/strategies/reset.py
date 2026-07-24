@@ -1,3 +1,6 @@
+"""Reset strategy: re-centre a fixed-width range when price exits it or drifts past
+a threshold from the range centre."""
+
 import math
 from typing import Optional
 

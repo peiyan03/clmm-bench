@@ -16,7 +16,7 @@ from ...system.strategies import PassiveStrategy, ResetStrategy, Strategy
 #: once price leaves the range (the ``_exit`` config) -- it is NOT passive: it still
 #: rebalances, just never early. Because every ``f < 1`` binds strictly before the
 #: range exits, no config duplicates its ``_exit`` twin -- unlike absolute thresholds,
-#: where ``t >= w/(1+w)`` produced width-dependent dead cells (R-5).
+#: where ``t >= w/(1+w)`` produced width-dependent dead cells.
 #: The genuinely never-rebalancing configs live in :func:`passive_baseline_grid` and
 #: are deliberately outside this grid.
 DEFAULT_RESET_WIDTHS = (0.02, 0.05, 0.10, 0.15, 0.20, 0.30, 0.40, 0.50)

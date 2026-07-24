@@ -1,4 +1,4 @@
-"""Study scope: which pools and window the D-015 audit runs over.
+"""Study scope: which pools and window the parameter-selection audit runs over.
 
 Kept in the library (alongside the reset grid in :mod:`grid`) so every runner --
 evaluation, PBO, DSR, regime/PL -- shares one definition of "the study" rather than

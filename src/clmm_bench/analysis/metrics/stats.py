@@ -1,3 +1,5 @@
+"""Small statistics helpers: Pearson correlation and normal CDF/quantile."""
+
 import math
 from statistics import NormalDist
 from typing import List, Sequence

@@ -1,3 +1,6 @@
+"""Ranking stability: Spearman correlation between the training and test
+configuration rankings, summarised per pool."""
+
 from collections import defaultdict
 from dataclasses import dataclass
 from statistics import mean, median

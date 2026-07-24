@@ -15,12 +15,12 @@ from typing import Callable, Mapping, Optional, Sequence
 from ...data._paths import default_data_dir
 from ._progress import emit as _emit
 from .capital import CapitalResolver
-from .diagnostics.passive_baselines import PoolPassiveBaselines, run_pool_passive_baselines
-from .diagnostics.dsr import PoolDSR, run_pool_dsr
-from .diagnostics.pbo import PoolPBO, run_pool_pbo
+from .diagnostics.passive_baselines import run_pool_passive_baselines
+from .diagnostics.dsr import run_pool_dsr
+from .diagnostics.pbo import run_pool_pbo
 from .diagnostics.pool_evaluation import PoolEvaluationSummary, build_grid, run_pool_evaluation
 from .diagnostics.ranking import RankingStabilityRow, compute_ranking_stability, summarize_by_pool
-from .diagnostics.regime import WindowRow, analyse_pool
+from .diagnostics.regime import analyse_pool
 from .selection import daily_return_matrix
 from .scope import MAIN_STUDY_POOLS, STUDY_END, STUDY_START
 
@@ -203,6 +203,7 @@ def run_study(
             matrix, names = daily_return_matrix(
                 pool, start=start, end=end, data_dir=data_dir, granularity=granularity,
                 quick=quick, initial_capital=cap.initial_capital,
+                rebalance_cost_pct=rebalance_cost_pct,
                 rebalance_gas_cost=cap.rebalance_gas_cost,
             )
             if "pbo" in want:

@@ -8,7 +8,6 @@ so the on-disk bytes never depend on a DataFrame renderer.
 import csv
 import json
 import math
-from collections import defaultdict
 from pathlib import Path
 from typing import Mapping, Sequence
 

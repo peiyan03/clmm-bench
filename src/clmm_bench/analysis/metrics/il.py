@@ -1,3 +1,5 @@
+"""Impermanent (divergence) loss relative to holding the initial deposit."""
+
 from typing import Sequence
 
 from ...system.engine import StepRecord

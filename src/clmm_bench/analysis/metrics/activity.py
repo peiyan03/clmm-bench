@@ -1,3 +1,5 @@
+"""Activity metrics: rebalance counts, rebalance costs, and time in range."""
+
 from typing import Sequence
 
 from ...system.engine import StepRecord
