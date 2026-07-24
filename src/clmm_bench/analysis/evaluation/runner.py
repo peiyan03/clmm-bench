@@ -203,6 +203,7 @@ def run_study(
             matrix, names = daily_return_matrix(
                 pool, start=start, end=end, data_dir=data_dir, granularity=granularity,
                 quick=quick, initial_capital=cap.initial_capital,
+                rebalance_cost_pct=rebalance_cost_pct,
                 rebalance_gas_cost=cap.rebalance_gas_cost,
             )
             if "pbo" in want:
