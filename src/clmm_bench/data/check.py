@@ -17,7 +17,7 @@ Exit codes::
 Exit is 0 only when everything passed, so ``clmm-check && clmm-fetch`` is safe.
 See ``clients/README.md`` for the full checklist.
 
-TODO (future): a ``config`` check to validate run / strategy configs. The registry
+Extension point: a ``config`` check to validate run / strategy configs. The registry
 already supports planned checks -- add a ``Check(..., available=False)`` entry and
 wire a runner; none is registered today.
 """

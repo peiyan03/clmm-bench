@@ -10,7 +10,7 @@ from typing import Sequence
 from ..evaluation.comparison import StrategyResult
 
 # (row label, accessor) in report order -- leads with total_return (the honest
-# headline; see decision D-012), then the rest of the panel.
+# headline), then the rest of the panel.
 _ROWS = (
     ("bars", lambda r: r.bars),
     ("total_return", lambda r: r.total_return),

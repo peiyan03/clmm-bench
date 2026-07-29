@@ -139,17 +139,12 @@ So a bare `clmm-fetch` run today pulls the **last 3 years of hourly bars** (~26k
 rows). Note this window is **relative to the run date** — the start slides forward
 every day, so re-running later gives a *different* window.
 
-> **For reproducible datasets, always pin `--start`/`--end`.** The dissertation's
-> results must be traceable to an exact window; don't rely on the rolling default.
-> Pin an explicit window, e.g.:
->
-> ```bash
-> clmm-fetch --pool <key> --start 2023-06-01 --end 2026-06-01 --granularity hour
-> ```
->
-> (The current study bundle spans roughly 2023-06 → 2026-06 hourly; record the
-> exact `--start`/`--end` you ran alongside the results for the reproducibility
-> appendix.)
+Pin `--start`/`--end` for a fixed dataset — the default window rolls, so re-running later
+fetches different data:
+
+```bash
+clmm-fetch --pool <key> --start 2023-06-01 --end 2026-06-01 --granularity hour
+```
 
 Output:
 
@@ -209,11 +204,7 @@ One row per bar:
 | `volume_base` | volume in the base (token0), for reference |
 | `liquidity_close` | raw on-chain active liquidity at the last swap |
 
-> **Legacy schema.** Parquet written by the old query `7655686` names the volume
-> columns `volume_usdc` / `volume_weth`. `HistoricalParquetSource` accepts
-> `volume_usdc` as a synonym for `volume_numeraire`, so old files still replay.
-
-## Conventions (don't get these wrong)
+## Conventions
 
 - **Price may be inverted.** The framework convention is `price` = numeraire per
   base (e.g. USDC per ETH, ~2000), with `token0` the base and `token1` the

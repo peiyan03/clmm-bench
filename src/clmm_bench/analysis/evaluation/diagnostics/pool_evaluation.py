@@ -1,4 +1,4 @@
-"""Per-pool full-sample + walk-forward evaluation driver for the D-015 audit.
+"""Per-pool full-sample + walk-forward evaluation driver for the selection audit.
 
 Selects the best reset-strategy parameters in-sample and reports out-of-sample
 results, oracle/fixed-reference gaps, and per-fold grid ranks. Pure computation
@@ -24,7 +24,6 @@ from ...metrics import periods_per_year_for_dataset
 from .._progress import emit as _emit
 from ..grid import StrategyConfig, default_reset_grid
 from ..selection import ScoredConfigResult, evaluate_configs, select_best
-from ..scope import MAIN_STUDY_POOLS, SPARSE_POOL
 from ..walk_forward import make_walk_forward_folds
 
 DEFAULT_GRANULARITY = "hour"
@@ -130,7 +129,7 @@ def run_pool_evaluation(
     periods_per_year = periods_per_year_for_dataset(data_path.name)
     _emit(progress, "  full-sample grid: {} configs...".format(len(configs)))
 
-    # Only the hourly cadence gets the D-018 quiet-hour reindex. Expanding a
+    # Only the hourly cadence gets the quiet-hour reindex. Expanding a
     # daily file onto an hourly grid would fabricate ~23 zero-volume ffilled bars
     # per real bar and then mismatch the filename-derived periods_per_year.
     reindex = "hour" if granularity == "hour" else None

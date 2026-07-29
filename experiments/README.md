@@ -16,7 +16,7 @@ per run with `--pool`, `--start`, `--end`.
 | Runner | What it does | Key output |
 |--------|--------------|------------|
 | `run_study.py` | The whole study: grid + walk-forward OOS, rank stability, PBO, DSR, regime/PL, passive baselines | full bundle (CSV/JSON/MD) |
-| `make_figures.py` | Renders the six Chapter-5 figures from a bundle's CSVs | `figures/*.png` |
+| `results/selection_shortfall_figure.ipynb` | Renders the result figures from a bundle's CSVs | `figures/results/*.png` |
 
 ---
 
@@ -25,12 +25,6 @@ per run with `--pool`, `--start`, `--end`.
 Run everything from the repository root. Steps 1–2 take seconds; **steps 4–5 are slow** —
 five pools × 40 configurations × 27 walk-forward folds, and step 5 repeats all of that
 four times. Prefix with `caffeinate -i` on macOS so the machine does not sleep mid-run.
-
-## ⚠️ Before you start
-
-**Never write into `experiments/results/final/` or `final_gas_sweep/`.** Those are the
-canonical bundles the dissertation's numbers come from. Always write to a new directory
-and diff (step 6), then promote only if it matches.
 
 ## 1. Tests
 
@@ -70,7 +64,7 @@ caffeinate -i .venv/bin/python experiments/run_study.py \
 ## 5. The transaction-cost ladder — retail to institutional
 
 Runs the whole study once per gas level and assembles
-`SUMMARY_diagnostics_vs_gas.csv` in code.5
+`SUMMARY_diagnostics_vs_gas.csv` in code.
 
 ```bash
 caffeinate -i .venv/bin/python experiments/run_study.py \
@@ -78,47 +72,14 @@ caffeinate -i .venv/bin/python experiments/run_study.py \
     --output-dir experiments/results/final_gas_sweep
 ```
 
-## 6. Verify nothing moved
+## 6. Figures
 
-`passive_baselines.*` is new, so exclude it; everything else must be byte-identical to the
-canonical bundle.
-
-```bash
-diff -r --exclude=config.json --exclude='passive_baselines.*' --exclude=figures \
-    experiments/results/final experiments/results/final_v2 \
-  && echo "✅ IDENTICAL — reported numbers unchanged, safe to promote"
-```
-
-> **Bundles generated before the control rename will not diff clean**, because the column
-> and file names changed (`baseline_*` → `fixed_reference_*`, `baselines.*` →
-> `passive_baselines.*`). No number changed — the rename was verified to produce
-> byte-identical output once the names are mapped. To diff against a pre-rename bundle,
-> normalise the old one first:
->
-> ```bash
-> sed -e 's/avg_baseline_return/avg_fixed_reference_return/g' \
->     -e 's/avg_baseline_gap/avg_fixed_reference_gap/g' \
->     -e 's/baseline_underperformance_count/fixed_reference_underperformance_count/g' \
->     -e 's/selected_underperforms_baseline/selected_underperforms_fixed_reference/g' \
->     -e 's/baseline_test_return/fixed_reference_test_return/g' \
->     -e 's/baseline_gap/fixed_reference_gap/g' \
->     -e 's/baseline_losses/fixed_ref_losses/g' OLD.csv > OLD_normalised.csv
-> ```
-
-## 7. Promote (only if step 6 printed ✅)
+Needs the `plot` extra (`pip install -e ".[plot]"`). The result figures are generated from the
+notebook, which reads the final gas-sweep bundle:
 
 ```bash
-mv experiments/results/final experiments/results/dump/final_prebaselines
-mv experiments/results/final_v2 experiments/results/final
-```
-
-## 8. Figures
-
-Needs the `plot` extra (`pip install -e ".[plot]"`).
-
-```bash
-.venv/bin/python experiments/make_figures.py \
-    --results-dir experiments/results/final
+jupyter nbconvert --to notebook --execute experiments/results/selection_shortfall_figure.ipynb
+# reads experiments/results/final_gas_sweep/gas_0p0/
 ```
 
 ---
@@ -212,32 +173,6 @@ build_diagnostics_vs_gas(ladder)                 # the cross-diagnostic summary 
 ```
 
 ---
-
-# Result bundles
-
-`experiments/results/` is git-ignored.
-
-| Bundle | Status |
-|--------|--------|
-| `final/` | **Canonical** — the Chapter-5 tables and figures come from here |
-| `final_gas_sweep/` | **Canonical** — gas sensitivity at 0, 0.0005, 0.001, 0.0025 |
-| `dump/` | Superseded; do **not** cite numbers from these |
-
-Every bundle records the parameters that produced it in `config.json`, including the
-resolved per-pool capital and gas. Re-running the same command on the same data reproduces
-the bundle byte for byte.
-
----
-
-# What used to be here
-
-The per-diagnostic CLIs (`run_evaluation.py`, `analyze_results.py`, `run_pbo.py`,
-`run_dsr.py`, `run_regime_pl.py`) and the standalone passive-vs-reset script
-(`run_historical.py`) have all been folded into `run_study.py`. They were thin wrappers
-over the same library functions the study calls, so nothing they could produce is lost —
-the passive panel `run_historical.py` printed is now `passive_baselines.csv` / `passive_baselines.md`, for
-every pool and gas level rather than one pool. Recover them from git history if a bundle
-ever needs regenerating one diagnostic at a time.
 
 See also: [analysis layer](../src/clmm_bench/analysis/README.md) ·
 [data layer](../src/clmm_bench/data/README.md) ·

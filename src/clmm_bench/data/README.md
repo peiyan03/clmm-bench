@@ -4,12 +4,9 @@ What lives in `clmm_bench/data/`: the `DataSource` contract the engine consumes,
 the sources that implement it, the pool registry, and the offline tools that
 produce and validate the files on disk.
 
-> **Fetching is documented separately.** Installing the Dune extra, `DUNE_API_KEY`,
-> `clmm-fetch`, the saved query's schema, the price/liquidity conventions, and
-> registering a pool all live in [`clients/README.md`](clients/README.md). Each
-> module's own docstring is the detailed reference for that module. This page is
-> the *map* of the package: the layering, the registry's contents, and the
-> audit → clean → replay path — the things no single docstring covers.
+Fetching (Dune API key, `clmm-fetch`, pool registration) is documented in
+[`clients/README.md`](clients/README.md). This page maps the data layer: the layering, the
+pool registry, and the audit → clean → replay path.
 
 ## Two layers, one dependency rule
 

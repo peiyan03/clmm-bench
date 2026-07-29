@@ -1,0 +1,78 @@
+{
+  "capital_override": null,
+  "capital_usd": 10000.0,
+  "data_dir": "/Users/peiyan/Code/Msc-project/Msc_project/data/clean",
+  "end": "2026-06-01T00:00:00Z",
+  "frequency": "month",
+  "gas_frac": 0.0025,
+  "gas_override": null,
+  "granularity": "hour",
+  "grid_size": 40,
+  "n_splits": 16,
+  "objective": "total_return",
+  "per_pool_capital": [
+    {
+      "capital_usd": 10000.0,
+      "gas_frac": 0.0025,
+      "initial_capital": 10000.0,
+      "numeraire": "USDC",
+      "numeraire_usd_price": 1.0,
+      "pool": "dai_usdc_001",
+      "price_source": "stablecoin numeraire (pegged $1)",
+      "rebalance_gas_cost": 25.0
+    },
+    {
+      "capital_usd": 10000.0,
+      "gas_frac": 0.0025,
+      "initial_capital": 10000.0,
+      "numeraire": "USDC",
+      "numeraire_usd_price": 1.0,
+      "pool": "usdc_weth_005",
+      "price_source": "stablecoin numeraire (pegged $1)",
+      "rebalance_gas_cost": 25.0
+    },
+    {
+      "capital_usd": 10000.0,
+      "gas_frac": 0.0025,
+      "initial_capital": 10000.0,
+      "numeraire": "USDC",
+      "numeraire_usd_price": 1.0,
+      "pool": "usdc_weth_030",
+      "price_source": "stablecoin numeraire (pegged $1)",
+      "rebalance_gas_cost": 25.0
+    },
+    {
+      "capital_usd": 10000.0,
+      "gas_frac": 0.0025,
+      "initial_capital": 3.8329546633264604,
+      "numeraire": "WETH",
+      "numeraire_usd_price": 2608.953373667462,
+      "pool": "wbtc_weth_005",
+      "price_source": "median usdc_weth_005 price_close over [2023-07-01T00:00:00Z, 2026-06-01T00:00:00Z)",
+      "rebalance_gas_cost": 0.009582386658316152
+    },
+    {
+      "capital_usd": 10000.0,
+      "gas_frac": 0.0025,
+      "initial_capital": 3.8329546633264604,
+      "numeraire": "WETH",
+      "numeraire_usd_price": 2608.953373667462,
+      "pool": "wsteth_weth_001",
+      "price_source": "median usdc_weth_005 price_close over [2023-07-01T00:00:00Z, 2026-06-01T00:00:00Z)",
+      "rebalance_gas_cost": 0.009582386658316152
+    }
+  ],
+  "pools": [
+    "dai_usdc_001",
+    "usdc_weth_005",
+    "usdc_weth_030",
+    "wbtc_weth_005",
+    "wsteth_weth_001"
+  ],
+  "quick": false,
+  "rebalance_cost_pct": 0.0005,
+  "start": "2023-07-01T00:00:00Z",
+  "step_months": 1,
+  "test_months": 3,
+  "train_months": 6
+}

@@ -148,6 +148,16 @@ def test_gas_costs_reduce_returns_monotonically(data_dir):
     assert costly.evaluation[0].full_sample_best_return <= free.evaluation[0].full_sample_best_return
 
 
+def test_rebalance_cost_pct_reaches_the_pbo_dsr_matrix(data_dir):
+    cheap = _run(data_dir, diagnostics=("dsr",), rebalance_cost_pct=0.0)
+    dear = _run(data_dir, diagnostics=("dsr",), rebalance_cost_pct=0.05)
+
+    # The daily-return matrix behind PBO/DSR must be built with the study's
+    # proportional cost, so a heavy swap cost has to show up in the winner's
+    # cumulative return rather than being silently replaced by the default.
+    assert dear.dsr[0].total_return < cheap.dsr[0].total_return
+
+
 def test_run_sweep_returns_one_study_per_gas_level(data_dir):
     gas_fracs = [0.0, 0.005]
     results = run_sweep(
