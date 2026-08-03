@@ -4,7 +4,6 @@ A modular, reproducible framework for simulating concentrated-liquidity provisio
 Uniswap v3-style Concentrated Liquidity Market Makers (CLMMs), and for auditing — out of
 sample — whether the LP parameter choices a backtest produces actually survive on new data.
 
-<!-- TODO(Peiyan): add badges once the repo is public (license, DOI, Python version). -->
 
 ## Links
 
@@ -92,7 +91,7 @@ Requires Python 3.11 or newer (developed on CPython 3.14).
 python3 -m venv .venv
 .venv/bin/python -m pip install -e ".[data,dev]"    # add "plot" for figures, "dune" to fetch data
 
-# Run the test suite (216 tests)
+# Run the test suite
 .venv/bin/python -m pytest
 
 # Fast end-to-end smoke of the audit pipeline (one pool, reduced grid, seconds)
@@ -134,12 +133,12 @@ The whole study is one command. The full runbook — every flag and option — i
 
 # 3. The full study: all 5 pools, all 6 diagnostics (slow)
 caffeinate -i .venv/bin/python experiments/run_study.py \
-    --output-dir experiments/results/final_v2
+    --output-dir experiments/results/final
 
 # 4. The transaction-cost ladder (slower: the study, 4×)
 caffeinate -i .venv/bin/python experiments/run_study.py \
     --gas-sweep 0,0.0005,0.001,0.0025 \
-    --output-dir experiments/results/final_gas_sweep_v2
+    --output-dir experiments/results/final_gas_sweep
 
 # 5. Figures — run the notebook against the final bundle (needs the "plot" extra)
 jupyter nbconvert --to notebook --execute experiments/results/selection_shortfall_figure.ipynb
@@ -164,13 +163,7 @@ Five pools spanning three fee tiers and a volatility ladder, over 2023-07-01 →
 | ETH/USDC | 0.05% | main pool |
 | ETH/USDC | 0.30% | fee-tier comparison |
 
-Raw and cleaned data are kept separate, and the cleaning step (band filter plus a
-thin-liquidity spike filter) is auditable and tested. `experiments/results/` and `data/` are
-git-ignored — see [`src/clmm_bench/data/README.md`](src/clmm_bench/data/README.md) for the
-fetch, clean and audit workflow.
-
-<!-- TODO(Peiyan): decide whether to publish the cleaned Parquet as a release asset or Zenodo
-     archive, so results are reproducible without a Dune API key. -->
+Raw and cleaned data are kept separate, and the cleaning step is auditable and tested.
 
 ## Repository layout
 
@@ -206,7 +199,6 @@ src/clmm_bench/          Importable framework package
 experiments/             Thin CLIs over the package: the study and the figures
 tests/                   Unit and replay tests
 pyproject.toml           Package metadata, dependency groups, console scripts
-docs/                    Preliminary project report (PDF)
 ```
 
 Each layer has its own README where the detail matters:
@@ -297,9 +289,6 @@ replication, multi-agent ecosystems, reinforcement-learning agents, real-time ex
 
 ## Citing this work
 
-<!-- TODO(Peiyan): fill in once the write-up is public. Replace the placeholders and delete
-     this comment; do not present this as final until the title, year, and URL/DOI are set. -->
-
 ```bibtex
 @misc{TODO_clmmbench,
   title  = {TODO},
@@ -310,10 +299,12 @@ replication, multi-agent ecosystems, reinforcement-learning agents, real-time ex
 ```
 
 ## License
-
-<!-- TODO(Peiyan): choose a license and add the LICENSE file (MIT or Apache-2.0 is
-     conventional for research code). Check any applicable submission requirements first. -->
+The original source code in this archive is licensed under the MIT License.
+See [LICENSE](LICENSE).
+The MIT License does not apply to the dissertation, presentation, datasets,
+generated results and figures, King's College London branding, or third-party
+material. Those items remain subject to their respective copyright, licence,
+attribution and platform terms.
 
 ## Acknowledgements
-
-<!-- TODO(Peiyan): supervisor, reviewers, data providers. -->
+I, Peiyan Zou, verify that I am the sole author of the programs contained in this archive, except where explicitly stated otherwise.
