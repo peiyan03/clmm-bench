@@ -90,7 +90,7 @@ def test_catches_missing_columns():
 
 
 def test_warns_on_in_band_thin_liquidity_spike():
-    """The D-Q-1 case: an in-band spike in a low-swap hour -> WARN, not FAIL."""
+    """An in-band price spike in a low-swap hour -> WARN, not FAIL."""
     import pandas as pd
 
     n = 30

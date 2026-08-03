@@ -120,7 +120,7 @@ def _hourly_series(prices, swaps=None):
 
 def test_spike_filter_drops_in_band_low_swap_spike():
     # A close 50% above its neighbourhood, inside the wide sanity band, in a
-    # low-swap hour -> the D-Q-1 case. Band rule can't see it; spike rule must.
+    # low-swap hour. Band rule can't see it; spike rule must.
     prices = [2000.0] * 30
     prices[15] = 3000.0
     swaps = [200] * 30
