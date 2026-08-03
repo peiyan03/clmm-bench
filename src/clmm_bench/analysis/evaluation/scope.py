@@ -17,7 +17,7 @@ MAIN_STUDY_POOLS = (
 )
 
 # Registered but excluded from the main study (sparse in the early/training months);
-# included only behind a runner's ``--include-sparse`` flag.
+# kept only as evidence for the documented exclusion decision.
 SPARSE_POOL = "usdc_weth_001"
 
 # The analysis window (UTC, inclusive start / exclusive end).

@@ -18,7 +18,7 @@ def test_default_reset_grid_is_forty_live_configs():
     assert len(grid) == 40
     assert len({config.name for config in grid}) == 40  # all distinct, no duplicates
     # Every non-exit config's threshold binds strictly before the range exits, so
-    # none collapses onto its _exit twin (the R-5 dead-cell pattern is gone).
+    # none collapses onto its _exit twin (no dead cells in the grid).
     for config in grid:
         threshold = config.params["rebalance_threshold"]
         if threshold is not None:
