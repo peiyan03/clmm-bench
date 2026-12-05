@@ -9,9 +9,6 @@ sample — whether the LP parameter choices a backtest produces actually survive
 
 | | |
 |---|---|
-| Report / write-up (PDF) | <!-- TODO(Peiyan): link the PDF or a release asset --> |
-| Demo video | <!-- TODO(Peiyan): link a short walkthrough/screencast --> |
-| Archived code + data (DOI) | <!-- TODO(Peiyan): Zenodo DOI if you archive a snapshot --> |
 | Data source | [Dune Analytics](https://dune.com) query `7981577` (see [`data/clients/`](src/clmm_bench/data/clients/README.md)) |
 
 ---
@@ -286,17 +283,6 @@ parameter selection.
 
 **Out of scope:** full blockchain/EVM simulation, smart-contract execution, tick-bitmap
 replication, multi-agent ecosystems, reinforcement-learning agents, real-time execution.
-
-## Citing this work
-
-```bibtex
-@misc{TODO_clmmbench,
-  title  = {TODO},
-  author = {TODO},
-  year   = {TODO},
-  note   = {TODO: URL or DOI}
-}
-```
 
 ## License
 The original source code in this archive is licensed under the MIT License.
